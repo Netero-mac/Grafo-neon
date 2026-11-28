@@ -54,6 +54,78 @@ NOME_LING = {
 }
 CONFIGS = {"pubspec.yaml", "go.mod", "Cargo.toml"}  # lidos para achar o nome do pacote, módulo ou crate
 
+# Pontos de entrada: arquivos que ninguém importa de propósito (são rodados, carregados por
+# configuração ou descobertos pelo framework). Não entram na lista de possível código morto.
+# As mesmas regras do G.ehEntrada no analisador.js.
+NOMES_ENTRADA = {"main", "index", "app", "server", "cli", "__main__", "__init__", "manage", "setup", "wsgi", "asgi",
+                 "conftest", "program", "startup", "build", "artisan", "lib", "mod", "assemblyinfo"}
+PASTAS_ENTRADA = {"bin", "scripts", "migrations", "pages", "routes", "config", "database", "examples", "benches",
+                  "public", "cmd", "console", "listeners", "policies", "providers", "bootstrap"}
+NOMES_ENTRADA_PY = {"settings", "urls", "admin", "apps", "models", "tasks"}  # Django e Celery carregam pelo nome
+NEXT_ESPECIAIS = {"page", "layout", "route", "middleware", "loading", "error", "not-found", "template", "default"}
+RE_ENTRADA = {
+    "python": re.compile(r"""if\s+__name__\s*==\s*['"]__main__['"]"""),
+    "jvm": re.compile(r"\bfun\s+main\s*\(|\bstatic\s+void\s+main\s*\("
+                      r"|@(?:SpringBootApplication|RestController|Controller|ControllerAdvice|RestControllerAdvice|Configuration|"
+                      r"Component|Service|Repository|HiltAndroidApp|AndroidEntryPoint)\b"
+                      r"|(?::|\bextends)\s*(?:AppCompatActivity|ComponentActivity|FragmentActivity|Activity|Service|"
+                      r"BroadcastReceiver|ContentProvider|Application|Worker|CoroutineWorker)\b"),
+    "dart": re.compile(r"\bvoid\s+main\s*\("),
+    "go": re.compile(r"^package\s+main\b", re.M),
+    "c": re.compile(r"\bmain\s*\("),
+    "csharp": re.compile(r"\bstatic\s+(?:async\s+)?(?:void|int|Task(?:<int>)?)\s+Main\s*\(|\[ApiController\]"
+                         r"|:\s*(?:Controller|ControllerBase|MonoBehaviour|Hub)\b|^\s*global\s+using\b", re.M),
+    "rust": re.compile(r"\bfn\s+main\s*\("),
+}
+
+
+# Nomes citados entre aspas ("doctest", 'app.plugins.extra', "views/home"): um arquivo cujo nome aparece
+# assim em outro arquivo pode ser carregado pelo nome (plugins, views, beans) e não conta como código morto.
+# Textos dentro de comentários não contam. As mesmas expressões do G.nomesCitados no analisador.js.
+_ASPAS = r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"
+RE_FONTE = {
+    "python": re.compile(r"#[^\n]*|" + _ASPAS),
+    "php": re.compile(r"//[^\n]*|#[^\n]*|/\*[\s\S]*?\*/|" + _ASPAS),
+    "": re.compile(r"//[^\n]*|/\*[\s\S]*?\*/|" + _ASPAS),
+}
+RE_NOME_TEXTO = re.compile(r"[\w$./:@\\-]{1,200}", re.ASCII)
+RE_PARTES_TEXTO = re.compile(r"[./\\:]")
+
+
+def nomes_citados(texto: str, ling: str = "") -> set[str]:
+    nomes = set()
+    for m in RE_FONTE.get(ling, RE_FONTE[""]).finditer(texto):
+        s = m.group(0)
+        if s[0] in "\"'" and RE_NOME_TEXTO.fullmatch(s[1:-1]):
+            nomes.update(p for p in RE_PARTES_TEXTO.split(s[1:-1].lower()) if p)
+    return nomes
+
+
+def eh_teste(caminho: str) -> bool:
+    partes = caminho.split("/")
+    return any(p in PASTAS_TESTE for p in partes[:-1]) or bool(RE_ARQ_TESTE.match(partes[-1]))
+
+
+def eh_entrada(caminho: str, ling: str, texto: str) -> bool:
+    """caminho relativo à pasta do projeto, com /."""
+    partes = caminho.split("/")
+    nome = partes[-1]
+    radical = nome.split(".")[0].lower()
+    if not radical or radical in NOMES_ENTRADA or eh_teste(caminho):
+        return True  # radical vazio: arquivo de configuração com ponto na frente (.eslintrc.js)
+    if ling == "python" and radical in NOMES_ENTRADA_PY:
+        return True
+    if any(p.lower() in PASTAS_ENTRADA for p in partes[:-1]):
+        return True
+    if ling == "c" and not nome.lower().endswith((".h", ".hh", ".hpp", ".hxx")):
+        return True  # .c/.cpp são compilados direto, ninguém os inclui
+    if ling == "js" and (radical in NEXT_ESPECIAIS or ".config." in nome or nome.endswith(".d.ts") or ".stories." in nome):
+        return True
+    if nome.endswith((".blade.php", ".cshtml.cs", ".razor.cs")):
+        return True  # views e páginas carregadas pelo framework
+    rx = RE_ENTRADA.get(ling)
+    return bool(rx and rx.search(texto))
+
 
 # ---------------------------------------------------------------- coleta
 
@@ -727,9 +799,28 @@ def analisar_pasta(raiz: Path, sem_testes: bool = False, permitidos=None) -> dic
     por_ling: dict[str, list] = {}
     for i, (arq, ling) in enumerate(arquivos):
         por_ling.setdefault(ling, []).append((i, arq, ler(arq)))
+    entradas, citados = set(), {}
     for ling, itens in por_ling.items():
         ANALISADORES[ling](itens, raiz, nos, arestas, ctx)
-    return {"nos": nos, "arestas": arestas, "lidos": len(arquivos)}
+        entradas |= {i for i, _, texto in itens if eh_entrada(nos[i]["caminho"], ling, texto)}
+    for ling, itens in por_ling.items():
+        for i, _, texto in itens:
+            for p in nomes_citados(texto, ling):
+                citados[p] = -1 if p in citados else i  # -1: citado por mais de um arquivo
+    return {"nos": nos, "arestas": arestas, "lidos": len(arquivos), "entradas": entradas, "citados": citados}
+
+
+def sem_uso(analise: dict) -> list[str]:
+    """Possível código morto: arquivos que nenhum outro importa e que não são ponto de entrada."""
+    importados = {b for (_, b) in analise["arestas"]}
+    entradas, citados = analise.get("entradas", set()), analise.get("citados", {})
+
+    def citado(i, caminho):
+        quem = citados.get(caminho.split("/")[-1].split(".")[0].lower())
+        return quem is not None and quem != i  # citado por outro arquivo (não só por ele mesmo)
+
+    return sorted(n["caminho"] for i, n in enumerate(analise["nos"])
+                  if n.get("ling") and i not in importados and i not in entradas and not citado(i, n["caminho"]))
 
 
 def montar_grafo(raiz: Path, sem_testes: bool, max_nos: int, titulo: str | None, analise: dict | None = None):
@@ -775,6 +866,8 @@ def montar_grafo(raiz: Path, sem_testes: bool, max_nos: int, titulo: str | None,
         "soltos": sorted(soltos)[:300],
         "nSoltos": len(soltos),
     }
+    mortos = sem_uso(analise)
+    dados["semUso"], dados["nSemUso"] = mortos[:300], len(mortos)
     if config is not None:
         dados["config"] = config
     return dados
@@ -882,6 +975,7 @@ MODELO_HTML = r"""<!DOCTYPE html>
       <p class="num" id="fNum"></p>
       <p class="fregra" id="fRegra" hidden></p>
       <p class="fciclo" id="fCiclo" hidden></p>
+      <p class="fmorto" id="fMorto" hidden>Ninguém importa este arquivo e ele não parece ponto de entrada: pode ser código morto.</p>
       <h4>Importa</h4><div class="chips" id="fDeps"></div>
       <h4>É importado por</h4><div class="chips" id="fUsos"></div>
       <h4 id="fAfetaTit">Se mudar, pode afetar</h4><div class="chips" id="fAfeta"></div>
@@ -909,6 +1003,9 @@ MODELO_HTML = r"""<!DOCTYPE html>
         <div><h4>Mais críticos</h4><p class="rx-sub">quantos arquivos dependem dele, direta ou indiretamente</p><div id="rxCriticos"></div></div>
         <div><h4>Mais dependentes</h4><p class="rx-sub">quantos arquivos ele puxa, direta ou indiretamente</p><div id="rxPesados"></div></div>
       </div>
+      <details class="rx-mortos" id="rxMortos" hidden><summary></summary>
+        <p class="rx-sub">Ninguém importa estes arquivos, nenhum outro cita o nome deles entre aspas e eles não parecem ponto de entrada (main, rotas, telas, testes, configuração…). Confira antes de apagar: o framework ainda pode carregá-los por reflexão ou configuração.</p>
+        <div class="chips" id="rxMortosLista"></div><p class="rx-fora" id="rxMortosFora" hidden></p></details>
       <details class="rx-soltos" id="rxSoltos" hidden><summary></summary><p></p></details>
     </section>
     <p class="nota">Toque num rótulo ou perto de um fio para acender o que aquele arquivo puxa. Gerado pelo <a href="https://netero-mac.github.io/Grafo-neon/" target="_blank" rel="noopener">Grafo neon</a>.</p>

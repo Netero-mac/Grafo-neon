@@ -15,13 +15,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import PASTAS_TESTE, RE_ARQ_TESTE, analisar_pasta
+from . import analisar_pasta, eh_teste
 from .grafo import dependentes
-
-
-def eh_teste(caminho: str) -> bool:
-    partes = caminho.split("/")
-    return any(p in PASTAS_TESTE for p in partes[:-1]) or bool(RE_ARQ_TESTE.match(partes[-1]))
 
 
 def _git(*args, cwd) -> subprocess.CompletedProcess:

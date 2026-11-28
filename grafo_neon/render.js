@@ -150,6 +150,8 @@ G.montar = function (D) {
   const grupoDe = new Map();
   cic.grupos.forEach(gr => { for (const i of gr.nos) grupoDe.set(i, gr); });
   let modo = '';   // '' | 'ciclos' | 'regras': o que fica aceso enquanto o resto apaga
+  const indice = new Map(D.nos.map((n, i) => [n.c, i]));
+  const mortos = new Set((D.semUso || []).map(c => indice.get(c)).filter(i => i !== undefined));
   const nomeBtn = i => '<button type="button" class="chip mini" data-i="' + i + '">' + esc(D.nos[i].n) + '</button>';
   const secC = $('ciclos');
   if (secC) {
@@ -211,6 +213,19 @@ G.montar = function (D) {
       txt += ' Dos ' + D.lidos + ' arquivos de código lidos, ' + N + ' estão no desenho' + (cortados > 0 ? ' (' + cortados + ' ficaram de fora pelo limite de tamanho)' : '') + '.';
     }
     $('rxResumo').textContent = txt;
+    const dm = $('rxMortos'), nm = D.nSemUso || 0;
+    if (dm) {
+      dm.hidden = !nm;
+      if (nm) {
+        const lista = D.semUso || [], dentro = [], fora = [];
+        for (const c of lista) (indice.has(c) ? dentro : fora).push(c);
+        dm.querySelector('summary').textContent = 'Possível código morto: ' + nm + (nm > 1 ? ' arquivos' : ' arquivo');
+        $('rxMortosLista').innerHTML = dentro.map(c => nomeBtn(indice.get(c)).replace('class="chip mini"', 'class="chip mini" title="' + esc(c) + '"')).join('');
+        const pf = $('rxMortosFora'), resto = nm - lista.length;
+        pf.hidden = !fora.length && resto <= 0;
+        pf.textContent = (fora.length ? 'Fora do desenho: ' + fora.join(' · ') : '') + (resto > 0 ? (fora.length ? ' … ' : '') + 'e mais ' + resto : '');
+      }
+    }
     const ds = $('rxSoltos');
     ds.hidden = !D.nSoltos;
     if (D.nSoltos) {
@@ -715,6 +730,8 @@ G.montar = function (D) {
       fr.innerHTML = (camada ? 'Camada <b>' + esc(camada) + '</b>. ' : '') + (vs.length ? 'Quebra regra: ' + vs.slice(0, 4).map(v =>
         nomeBtn(A[v.e][0]) + ' <span class="seta-regra">→</span> ' + nomeBtn(A[v.e][1]) + ' <span class="vazio">(' + esc(v.regra) + ')</span>').join(' · ') : '');
     }
+    const fm = $('fMorto');
+    if (fm) fm.hidden = !mortos.has(i);
     const fc = $('fCiclo');
     if (fc) {
       const gr = grupoDe.get(i);

@@ -41,6 +41,9 @@ outputs:
   violacoes-novas:
     description: Quantos imports novos quebram as regras de arquitetura.
     value: ${{ steps.comparar.outputs.violacoes-novas }}
+  sem-uso-novos:
+    description: Quantos arquivos ficaram sem ninguém que os importe (possível código morto).
+    value: ${{ steps.comparar.outputs.sem-uso-novos }}
 
 runs:
   using: composite
@@ -98,6 +101,7 @@ runs:
         print(f"imports-removidos={len(r['removidas'])}")
         print(f"ciclos-novos={len(r['ciclos_novos'])}")
         print(f"violacoes-novas={len(r['violacoes_novas'])}")
+        print(f"sem-uso-novos={len(r.get('sem_uso_novos', []))}")
         PY
           echo "relatorio=$saida/relatorio.md" >> "$GITHUB_OUTPUT"
         fi

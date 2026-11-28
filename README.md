@@ -63,6 +63,7 @@ A cada pull request, o Grafo neon comenta o que a mudança faz nas dependências
 - imports novos e removidos;
 - ciclos criados ou desfeitos;
 - o import que fechou cada ciclo novo;
+- arquivos que ficaram sem ninguém que os importe (possível código morto);
 - um mapa da mudança, que o GitHub desenha dentro do comentário.
 
 O comentário é um só e é atualizado a cada push. O grafo completo fica nos artefatos do job. Com `falhar-com-ciclo-novo`, o PR não passa se criar um ciclo.
@@ -94,7 +95,7 @@ jobs:
 | `falhar-com-regra` | `false` | falha o job quando a mudança quebra uma regra do `grafo-neon.json` |
 | `comentar` | `true` | comenta no PR; sem permissão (PR de fork), o relatório fica só no resumo do job |
 
-Saídas: `imports-novos`, `imports-removidos`, `ciclos-novos` e `violacoes-novas`.
+Saídas: `imports-novos`, `imports-removidos`, `ciclos-novos`, `violacoes-novas` e `sem-uso-novos`.
 
 O mesmo relatório sai no terminal, comparando a pasta atual com outra versão do git:
 
@@ -201,6 +202,21 @@ O painel **Raio-X** mostra:
 
 A ficha de cada arquivo também mostra esses números: quantos ele importa e por quantos é importado, direto e no total.
 
+## Possível código morto
+
+O Raio-X lista os arquivos que **ninguém importa** e que **não parecem ponto de entrada**. Muitas vezes são sobras de uma refatoração que dá para apagar.
+
+Não entram na lista:
+
+- **pontos de entrada pelo nome ou pela pasta:** `main`, `index`, `app`, `__main__`, `manage.py`, `Program.cs`, `lib.rs`, testes, `scripts/`, `bin/`, `routes/`, `migrations/`, `config/`, páginas do Next.js (`page.tsx`, `layout.tsx`), `*.config.js`, `*.d.ts`;
+- **pontos de entrada pelo conteúdo:** `if __name__ == "__main__"`, `func main` em Go (`package main`), `fun main`, `void main`, Activities e Services do Android, `@SpringBootApplication`, `@RestController`, `@Service`, controllers do ASP.NET;
+- **arquivos citados pelo nome entre aspas** em outro arquivo, como os plugins do pytest (`"doctest"`) ou um módulo carregado com `"app.plugins.extra"`. Textos dentro de comentários não contam;
+- arquivos `.c`/`.cpp`, que são compilados direto (só cabeçalhos `.h` podem aparecer).
+
+É "possível" porque o framework ainda pode carregar um arquivo por reflexão ou configuração. Confira antes de apagar. Toque num arquivo da lista para vê-lo no desenho; a ficha avisa quando ele está nessa situação.
+
+No terminal, `grafo-neon verificar` mostra a mesma lista como aviso, sem falhar. No pull request, o comentário mostra só os arquivos que **passaram** a ficar sem uso com a mudança.
+
 ## Como funciona
 
 1. **Lista de arquivos:** o site pede a árvore do repositório à API do GitHub (2 consultas). Se o limite estourar, ele usa o espelho do [jsDelivr](https://www.jsdelivr.com/).
@@ -220,7 +236,7 @@ Tudo roda no navegador. Não existe servidor, e nada é enviado para lugar nenhu
 
 - Sem token, a API do GitHub permite **60 consultas por hora** por endereço IP, e cada repositório gasta 2. Com token, são 5.000 por hora, e cada arquivo lido gasta 1.
 - O site lê até 1.500 arquivos de código e desenha até 600. Em repositórios enormes, aponte para uma pasta (`…/tree/main/src`).
-- Imports montados em tempo de execução (`importlib`, `require(variavel)`, rotas do Laravel em texto) não aparecem.
+- Imports montados em tempo de execução (`importlib`, `require(variavel)`, rotas do Laravel em texto) não aparecem. Por isso a lista de possível código morto pode trazer arquivos que, na verdade, são usados.
 - Em Go, Kotlin/Java, C# e PHP, nomes do mesmo pacote ou namespace são reconhecidos por texto, então pode haver alguma ligação a mais. Essas ligações são leves e não entram nos ciclos.
 
 ## Testes

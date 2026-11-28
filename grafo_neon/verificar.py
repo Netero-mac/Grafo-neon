@@ -10,7 +10,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import analisar_pasta
+from . import analisar_pasta, sem_uso
 from .grafo import ciclos
 from .regras import achar_config, avaliar, carregar
 
@@ -66,6 +66,14 @@ def principal(argv=None) -> int:
             print("  " + " -> ".join(g))
     else:
         print("[ok] Nenhum ciclo de imports.")
+    mortos = sem_uso(analise)
+    if mortos:  # só informa: pode ser carregado pelo framework sem import
+        print(f"[aviso] possível código morto: {len(mortos)} {'arquivo que ninguém importa' if len(mortos) == 1 else 'arquivos que ninguém importa'}"
+              " e que não parece ponto de entrada:")
+        for c in mortos[:20]:
+            print("  " + c)
+        if len(mortos) > 20:
+            print(f"  … e mais {len(mortos) - 20}")
 
     if a.json:
         Path(a.json).write_text(json.dumps({
@@ -74,6 +82,7 @@ def principal(argv=None) -> int:
             "erros": res["erros"] if res else [],
             "camadas": res["por_camada"] if res else {},
             "ciclos": grupos,
+            "sem_uso": mortos,
             "falhou": falhou,
         }, ensure_ascii=False, indent=1), encoding="utf-8")
     return 1 if falhou else 0

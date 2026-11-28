@@ -23,6 +23,58 @@ const NOME_LING = {
   python: 'Python', php: 'PHP', jvm: 'Kotlin/Java', js: 'JS/TS',
   dart: 'Dart', go: 'Go', rust: 'Rust', csharp: 'C#', c: 'C/C++',
 };
+/* Pontos de entrada: arquivos que ninguém importa de propósito (são rodados, carregados por configuração
+   ou descobertos pelo framework). Não entram em "possível código morto". Iguais ao eh_entrada do script. */
+const NOMES_ENTRADA = new Set(['main', 'index', 'app', 'server', 'cli', '__main__', '__init__', 'manage', 'setup', 'wsgi', 'asgi',
+  'conftest', 'program', 'startup', 'build', 'artisan', 'lib', 'mod', 'assemblyinfo']);
+const PASTAS_ENTRADA = new Set(['bin', 'scripts', 'migrations', 'pages', 'routes', 'config', 'database', 'examples', 'benches',
+  'public', 'cmd', 'console', 'listeners', 'policies', 'providers', 'bootstrap']);
+const NOMES_ENTRADA_PY = new Set(['settings', 'urls', 'admin', 'apps', 'models', 'tasks']);   // Django e Celery carregam pelo nome
+const NEXT_ESPECIAIS = new Set(['page', 'layout', 'route', 'middleware', 'loading', 'error', 'not-found', 'template', 'default']);
+const RE_ENTRADA = {
+  python: /if\s+__name__\s*==\s*['"]__main__['"]/,
+  jvm: /\bfun\s+main\s*\(|\bstatic\s+void\s+main\s*\(|@(?:SpringBootApplication|RestController|Controller|ControllerAdvice|RestControllerAdvice|Configuration|Component|Service|Repository|HiltAndroidApp|AndroidEntryPoint)\b|(?::|\bextends)\s*(?:AppCompatActivity|ComponentActivity|FragmentActivity|Activity|Service|BroadcastReceiver|ContentProvider|Application|Worker|CoroutineWorker)\b/,
+  dart: /\bvoid\s+main\s*\(/,
+  go: /^package\s+main\b/m,
+  c: /\bmain\s*\(/,
+  csharp: /\bstatic\s+(?:async\s+)?(?:void|int|Task(?:<int>)?)\s+Main\s*\(|\[ApiController\]|:\s*(?:Controller|ControllerBase|MonoBehaviour|Hub)\b|^\s*global\s+using\b/m,
+  rust: /\bfn\s+main\s*\(/,
+};
+/* Nomes citados entre aspas ("doctest", 'app.plugins.extra', "views/home"): um arquivo cujo nome aparece assim
+   em outro arquivo pode ser carregado pelo nome (plugins, views, beans) e não conta como código morto.
+   Textos dentro de comentários não contam. As mesmas expressões do nomes_citados do script. */
+const ASPAS = String.raw`"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'`;
+const RE_FONTE = {
+  python: new RegExp(String.raw`#[^\n]*|` + ASPAS, 'g'),
+  php: new RegExp(String.raw`//[^\n]*|#[^\n]*|/\*[\s\S]*?\*/|` + ASPAS, 'g'),
+  '': new RegExp(String.raw`//[^\n]*|/\*[\s\S]*?\*/|` + ASPAS, 'g'),
+};
+const RE_NOME_TEXTO = /^[\w$./:@\\-]{1,200}$/, RE_PARTES_TEXTO = /[./\\:]/;
+G.nomesCitados = function (texto, ling) {
+  const s = new Set();
+  for (const m of (texto || '').matchAll(RE_FONTE[ling] || RE_FONTE[''])) {
+    const t = m[0];
+    if ((t[0] === '"' || t[0] === "'") && RE_NOME_TEXTO.test(t.slice(1, -1)))
+      for (const p of t.slice(1, -1).toLowerCase().split(RE_PARTES_TEXTO)) if (p) s.add(p);
+  }
+  return s;
+};
+G.ehTeste = function (caminho) {
+  const partes = caminho.split('/');
+  return partes.slice(0, -1).some(p => PASTAS_TESTE.has(p)) || RE_ARQ_TESTE.test(partes[partes.length - 1]);
+};
+G.ehEntrada = function (caminho, ling, texto) {
+  const partes = caminho.split('/'), nome = partes[partes.length - 1], radical = nome.split('.')[0].toLowerCase();
+  if (!radical || NOMES_ENTRADA.has(radical) || G.ehTeste(caminho)) return true;   // radical vazio: .eslintrc.js e afins
+  if (ling === 'python' && NOMES_ENTRADA_PY.has(radical)) return true;
+  if (partes.slice(0, -1).some(p => PASTAS_ENTRADA.has(p.toLowerCase()))) return true;
+  if (ling === 'c' && !/\.(h|hh|hpp|hxx)$/i.test(nome)) return true;   // .c/.cpp são compilados direto
+  if (ling === 'js' && (NEXT_ESPECIAIS.has(radical) || nome.includes('.config.') || nome.endsWith('.d.ts') || nome.includes('.stories.'))) return true;
+  if (/\.(blade\.php|cshtml\.cs|razor\.cs)$/.test(nome)) return true;   // views e páginas carregadas pelo framework
+  const rx = RE_ENTRADA[ling];
+  return !!(rx && rx.test(texto || ''));
+};
+
 /** Arquivos de configuração que alguns analisadores leem (nome do pacote, do módulo, do crate). */
 G.ehConfig = caminho => /(^|\/)(pubspec\.yaml|go\.mod|Cargo\.toml)$/.test(caminho);
 
@@ -588,6 +640,12 @@ G.analisar = function (arquivos, opcoes) {
   for (const [a, b] of pares) { grau.set(a, (grau.get(a) || 0) + 1); grau.set(b, (grau.get(b) || 0) + 1); }
   let manter = [...grau.keys()].sort((a, b) => a - b);   // ordem por caminho: desempate igual ao script
   const soltos = lista.map((a, i) => (nos[i].ling && !grau.has(i) ? a.caminho : null)).filter(Boolean);
+  // possível código morto: ninguém importa e não é ponto de entrada (com todos os imports, antes do corte)
+  const importados = new Set(pares.map(p => p[1])), citados = new Map();   // nome → arquivo que cita (-1: mais de um)
+  lista.forEach((a, i) => { if (nos[i].ling) for (const p of G.nomesCitados(a.texto, nos[i].ling)) citados.set(p, citados.has(p) ? -1 : i); });
+  const citado = (i, c) => { const q = citados.get(basename(c).split('.')[0].toLowerCase()); return q !== undefined && q !== i; };
+  const semUso = lista.map((a, i) => (nos[i].ling && !importados.has(i) && !citado(i, a.caminho) &&
+    !G.ehEntrada(relativo(a.caminho, raiz), nos[i].ling, a.texto) ? a.caminho : null)).filter(Boolean).sort();
   const maxNos = opcoes.maxNos || 600;
   if (manter.length > maxNos) {
     manter = manter.sort((a, b) => grau.get(b) - grau.get(a)).slice(0, maxNos);
@@ -612,6 +670,8 @@ G.analisar = function (arquivos, opcoes) {
     lidos: lista.filter((a, i) => nos[i].ling).length,
     soltos: soltos.sort().slice(0, 300),
     nSoltos: soltos.length,
+    semUso: semUso.slice(0, 300),
+    nSemUso: semUso.length,
   };
 };
 })();

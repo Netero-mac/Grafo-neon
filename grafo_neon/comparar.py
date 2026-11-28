@@ -15,7 +15,7 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-from . import analisar_pasta, gerar_html, montar_grafo, nomes_curtos
+from . import analisar_pasta, gerar_html, montar_grafo, nomes_curtos, sem_uso
 from .grafo import ciclos
 from .regras import achar_config, avaliar, carregar
 from .impacto import calcular as calcular_impacto
@@ -181,6 +181,7 @@ def relatorio_markdown(r: dict, rotulo: dict, link: str | None = None, titulo: s
     nn, nr, cn = len(r["novas"]), len(r["removidas"]), len(r["ciclos_novos"])
     vn = len(r["violacoes_novas"])
     partes = [MARCADOR, f"## ⚡ Grafo neon{' · ' + titulo if titulo else ''}", ""]
+    mortos = r.get("sem_uso_novos") or []
     if vn:
         partes.append(f"🟠 **Esta mudança quebra {_plural(vn, 'regra', 'regras')} de arquitetura** do `grafo-neon.json`.\n")
     if cn:
@@ -212,6 +213,12 @@ def relatorio_markdown(r: dict, rotulo: dict, link: str | None = None, titulo: s
             if nt > LIMITE_LISTA:
                 lista_t += f"\n- … e mais {nt - LIMITE_LISTA}"
             partes += ["", f"<details><summary><b>Testes que dependem do que mudou</b></summary>", "", lista_t, "", "</details>"]
+    if mortos:
+        partes += ["", f"**Possível código morto:** {_plural(len(mortos), 'arquivo ficou', 'arquivos ficaram')} sem ninguém que "
+                   f"{'o' if len(mortos) == 1 else 'os'} importe (e não {'parece' if len(mortos) == 1 else 'parecem'} ponto de entrada):"]
+        partes += [f"- `{c}`" for c in mortos[:LIMITE_LISTA]]
+        if len(mortos) > LIMITE_LISTA:
+            partes.append(f"- … e mais {len(mortos) - LIMITE_LISTA}")
     if vn:
         partes += ["", "### Regras quebradas"]
         partes += [f"- `{v['de']}` → `{v['para']}`: {v['regra']}" for v in r["violacoes_novas"][:LIMITE_LISTA]]
@@ -300,6 +307,8 @@ def principal(argv=None) -> int:
         cam_imp = [n["caminho"] for n in analise_imp["nos"]]
         imp = calcular_impacto(cam_imp, [(x, y, leve) for (x, y), leve in analise_imp["arestas"].items()], mudados & set(cam_imp))
         r["impacto"] = {"mudados": len(imp["mudados"]), "afetados": len(imp["afetados"]), "testes": imp["testes"]}
+        # arquivos que passaram a não ser importados por ninguém (novos ou que perderam o último import)
+        r["sem_uso_novos"] = sorted(set(sem_uso(analise_depois)) - set(sem_uso(analise_antes)))
         titulo = a.titulo or topo.name + (f"/{sub}" if sub else "")
         envolvidos = {c for e in r["novas"] + r["removidas"] for c in e[:2]} | {v[k] for v in r["violacoes_novas"] for k in ("de", "para")}
         rotulo = _rotulos(envolvidos, depois, antes)
@@ -318,6 +327,8 @@ def principal(argv=None) -> int:
           f"{cn} {'ciclo novo' if cn == 1 else 'ciclos novos'} (base: {a.base})")
     for c in r["ciclos_novos"]:
         print("  ciclo: " + " -> ".join(c["caminho"]))
+    for c in r.get("sem_uso_novos", []):
+        print(f"  ficou sem uso: {c}")
     vn = len(r["violacoes_novas"])
     if r["regras"] is not None:
         print(f"{vn} {'import novo quebra' if vn == 1 else 'imports novos quebram'} as regras de arquitetura")

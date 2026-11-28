@@ -63,6 +63,7 @@ On every pull request, Grafo neon comments on what the change does to the depend
 - new and removed imports;
 - cycles created or broken;
 - the import that closed each new cycle;
+- files that no longer have anyone importing them (possible dead code);
 - a map of the change, which GitHub draws inside the comment.
 
 There is a single comment, updated on every push. The full graph is kept in the job's artifacts. With `falhar-com-ciclo-novo` (fail on new cycle), the PR doesn't pass if it creates a cycle.
@@ -94,7 +95,7 @@ jobs:
 | `falhar-com-regra` | `false` | fails the job when the change breaks a `grafo-neon.json` rule |
 | `comentar` | `true` | comments on the PR; without permission (fork PRs), the report goes only to the job summary |
 
-Outputs: `imports-novos` (new imports), `imports-removidos` (removed imports), `ciclos-novos` (new cycles) and `violacoes-novas` (new rule violations).
+Outputs: `imports-novos` (new imports), `imports-removidos` (removed imports), `ciclos-novos` (new cycles), `violacoes-novas` (new rule violations) and `sem-uso-novos` (files that became unused).
 
 The same report is available in the terminal, comparing the current folder with another git version:
 
@@ -201,6 +202,21 @@ The **Raio-X** (X-ray) panel shows:
 
 Each file's card shows the same numbers: how many files it imports and how many import it, directly and in total.
 
+## Possible dead code
+
+The X-ray lists files that **nobody imports** and that **don't look like an entry point**. They are often leftovers from a refactor that can be deleted.
+
+Not on the list:
+
+- **entry points by name or folder:** `main`, `index`, `app`, `__main__`, `manage.py`, `Program.cs`, `lib.rs`, tests, `scripts/`, `bin/`, `routes/`, `migrations/`, `config/`, Next.js pages (`page.tsx`, `layout.tsx`), `*.config.js`, `*.d.ts`;
+- **entry points by content:** `if __name__ == "__main__"`, Go `package main`, `fun main`, `void main`, Android Activities and Services, `@SpringBootApplication`, `@RestController`, `@Service`, ASP.NET controllers;
+- **files named in quotes** in another file, like pytest plugins (`"doctest"`) or a module loaded with `"app.plugins.extra"`. Text inside comments doesn't count;
+- `.c`/`.cpp` files, which are compiled directly (only `.h` headers can show up).
+
+It's "possible" because a framework can still load a file through reflection or configuration. Check before deleting. Tap a file in the list to see it in the drawing; its card says when it's in this situation.
+
+In the terminal, `grafo-neon verificar` prints the same list as a warning, without failing. On a pull request, the comment shows only the files that **became** unused with the change.
+
 ## How it works
 
 1. **File list:** the site asks the GitHub API for the repository tree (2 requests). If the rate limit is hit, it falls back to the [jsDelivr](https://www.jsdelivr.com/) mirror.
@@ -220,7 +236,7 @@ Everything runs in the browser. There is no server, and nothing is sent anywhere
 
 - Without a token, the GitHub API allows **60 requests per hour** per IP address, and each repository uses 2. With a token, it's 5,000 per hour, and each file read uses 1.
 - The site reads up to 1,500 code files and draws up to 600. For huge repositories, point to a folder (`…/tree/main/src`).
-- Imports built at runtime (`importlib`, `require(variable)`, Laravel routes written as strings) don't show up.
+- Imports built at runtime (`importlib`, `require(variable)`, Laravel routes written as strings) don't show up. That's why the possible dead code list may include files that are actually used.
 - In Go, Kotlin/Java, C# and PHP, names from the same package or namespace are matched as text, so there may be a few extra links. These links are light and don't count toward cycles.
 
 ## Tests

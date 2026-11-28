@@ -27,11 +27,25 @@ for (const nome of Object.keys(ESPERADO).filter(k => !k.startsWith('_'))) {
     assert.deepEqual(D.soltos, ESPERADO[nome].soltos);
     assert.equal(D.nSoltos, ESPERADO[nome].soltos.length);
   });
+  test(`possível código morto em ${nome}`, () => {
+    const D = analisar(nome);
+    assert.deepEqual(D.semUso, ESPERADO[nome].semUso);
+    assert.equal(D.nSemUso, ESPERADO[nome].semUso.length);
+  });
   test(`nomes curtos únicos em ${nome}`, () => {
     const nomes = analisar(nome).nos.map(n => n.n);
     assert.equal(new Set(nomes).size, nomes.length);
   });
 }
+
+test('pontos de entrada (mesmos casos do script)', () => {
+  for (const [caminho, ling, conteudo, esperado] of ESPERADO._entradas)
+    assert.equal(G.ehEntrada(caminho, ling, conteudo), esperado, caminho);
+  for (const [conteudo, ling, esperado] of ESPERADO._citados)
+    assert.deepEqual([...G.nomesCitados(conteudo, ling)].sort(), esperado, conteudo);
+  // o corte do desenho não muda a lista de possível código morto
+  assert.deepEqual(analisar('js', { maxNos: 2 }).semUso, ESPERADO.js.semUso);
+});
 
 test('regras de arquitetura do projeto PHP (grafo-neon.json)', () => {
   const fs = require('fs');

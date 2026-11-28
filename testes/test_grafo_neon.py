@@ -35,6 +35,23 @@ class TestAnalisador(unittest.TestCase):
                 self.assertEqual(d["soltos"], ESPERADO[nome]["soltos"])
                 self.assertEqual(d["nSoltos"], len(ESPERADO[nome]["soltos"]))
 
+    def test_possivel_codigo_morto(self):
+        for nome in PROJETOS:
+            with self.subTest(projeto=nome):
+                d = grafo_neon.montar_grafo(FIXTURES / nome, False, 600, None)
+                self.assertEqual(d["semUso"], ESPERADO[nome]["semUso"])
+                self.assertEqual(d["nSemUso"], len(ESPERADO[nome]["semUso"]))
+        # o corte do desenho não muda a lista: ela é calculada com todos os arquivos
+        self.assertEqual(grafo_neon.montar_grafo(FIXTURES / "js", False, 2, None)["semUso"], ESPERADO["js"]["semUso"])
+
+    def test_pontos_de_entrada(self):
+        for caminho, ling, conteudo, esperado in ESPERADO["_entradas"]:
+            with self.subTest(caminho=caminho):
+                self.assertEqual(grafo_neon.eh_entrada(caminho, ling, conteudo), esperado)
+        for conteudo, ling, esperado in ESPERADO["_citados"]:
+            with self.subTest(texto=conteudo):
+                self.assertEqual(sorted(grafo_neon.nomes_citados(conteudo, ling)), esperado)
+
     def test_ciclos_esperados(self):
         from grafo_neon.grafo import ciclos
         for nome in PROJETOS:
@@ -162,6 +179,8 @@ class TestComparar(unittest.TestCase):
         self.assertEqual(r["fecham_ciclo"], [["app/json.py", "app/util.py"]])
         self.assertEqual(r["ciclos_resolvidos"], [])
         self.assertEqual((r["antes"]["ciclos"], r["depois"]["ciclos"]), (1, 2))
+        # app/novo.py é novo e ninguém o importa; scripts/util_local.py perdeu o import, mas scripts/ é ponto de entrada
+        self.assertEqual(r["sem_uso_novos"], ["app/novo.py"])
 
     def test_falha_com_ciclo_novo_quando_pedido(self):
         codigo, _ = self.rodar(str(self.repo), "--base", "main", "--falhar-com-ciclo-novo")
@@ -185,6 +204,8 @@ class TestComparar(unittest.TestCase):
         self.assertIn("```mermaid", texto_md)
         self.assertIn("linkStyle 0 stroke:#cf222e", texto_md)  # o import que fecha o ciclo vem primeiro, em vermelho
         self.assertIn("[ver o grafo completo](https://x/1)", texto_md)
+        self.assertIn("**Possível código morto:** 1 arquivo ficou sem ninguém que o importe", texto_md)
+        self.assertIn("- `app/novo.py`", texto_md)
         self.assertIn("GrafoNeon.montar(", html.read_text(encoding="utf-8"))
 
 
@@ -199,7 +220,10 @@ class TestVerificar(unittest.TestCase):
         self.assertIn("models não pode importar services (ordem das camadas)", r.stdout)
 
     def test_ciclos_so_falham_quando_pedido(self):
-        self.assertEqual(self.rodar(str(FIXTURES / "python")).returncode, 0)
+        r = self.rodar(str(FIXTURES / "python"))
+        self.assertEqual(r.returncode, 0)  # código morto só avisa
+        self.assertIn("[aviso] possível código morto: 1 arquivo que ninguém importa", r.stdout)
+        self.assertIn("  app/solto.py", r.stdout)
         self.assertEqual(self.rodar(str(FIXTURES / "python"), "--falhar-com-ciclo").returncode, 1)
         self.assertEqual(self.rodar(str(FIXTURES / "c"), "--falhar-com-ciclo").returncode, 0)
 
@@ -308,6 +332,7 @@ class TestParidadeComOSite(unittest.TestCase):
                 py = grafo_neon.montar_grafo(FIXTURES / nome, False, 600, None)
                 self.assertEqual(texto(js), texto(py))
                 self.assertEqual(sorted((n["c"], n["n"]) for n in js["nos"]), sorted((n["c"], n["n"]) for n in py["nos"]))
+                self.assertEqual(js["semUso"], py["semUso"])
 
     def test_mesmo_corte_quando_passa_do_limite(self):
         # com empate de grau, os dois precisam cortar os mesmos arquivos

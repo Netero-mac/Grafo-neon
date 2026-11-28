@@ -1,14 +1,58 @@
 {
   "_sobre": "Imports esperados em cada projeto de testes/fixtures, escritos à mão. '(leve)' = ligação que não é um import de carregamento: import só de tipo, dentro de função ou dinâmico, referência implícita dentro do mesmo pacote/namespace, ou declaração 'mod' do Rust. Leves não contam para ciclos.",
+  "_sobre_semUso": "semUso = possível código morto: ninguém importa, ninguém cita o nome entre aspas e não é ponto de entrada. _entradas = casos [caminho, linguagem, texto, é ponto de entrada?]; _citados = casos [texto, linguagem, nomes citados]. Os dois analisadores conferem os mesmos casos.",
+  "_entradas": [
+    ["src/main.rs", "rust", "", true],
+    ["src/bin/ferramenta.rs", "rust", "", true],
+    ["src/util.rs", "rust", "pub fn x() {}", false],
+    ["app/rodar.py", "python", "if __name__ == '__main__':\n    pass", true],
+    ["app/loja/admin.py", "python", "", true],
+    ["app/loja/ajuda.py", "python", "def f(): pass", false],
+    ["cmd/servidor/principal.go", "go", "package main", true],
+    ["internal/banco/banco.go", "go", "package banco", false],
+    ["src/vazio.c", "c", "", true],
+    ["src/lista.h", "c", "", false],
+    ["MainActivity.kt", "jvm", "class MainActivity : ComponentActivity() {}", true],
+    ["Ponto.kt", "jvm", "fun main() {}", true],
+    ["PedidoServiceImpl.java", "jvm", "@Service\npublic class PedidoServiceImpl implements PedidoService {}", true],
+    ["Ajudante.kt", "jvm", "object Ajudante", false],
+    ["Controllers/PedidosController.cs", "csharp", "public class PedidosController : ControllerBase {}", true],
+    ["Pages/Index.cshtml.cs", "csharp", "", true],
+    ["Util/Texto.cs", "csharp", "static class Texto {}", false],
+    ["lib/ferramenta.dart", "dart", "void main() {}", true],
+    ["lib/widget.dart", "dart", "class W {}", false],
+    ["vite.config.ts", "js", "", true],
+    [".eslintrc.js", "js", "", true],
+    ["src/tipos.d.ts", "js", "", true],
+    ["src/Botao.stories.tsx", "js", "", true],
+    ["app/dashboard/page.tsx", "js", "", true],
+    ["src/legado.ts", "js", "export const a = 1", false],
+    ["resources/views/home.blade.php", "php", "", true],
+    ["routes/web.php", "php", "", true],
+    ["database/seeders/Inicial.php", "php", "", true],
+    ["app/Support/Ajuda.php", "php", "", false],
+    ["tests/test_x.py", "python", "", true]
+  ],
+  "_citados": [
+    ["PLUGINS = (\"app.extra\", \"doctest\")  # \"solto\" no comentário não conta", "python", ["app", "doctest", "extra"]],
+    ["a = 10 // 3\nb = \"x\"", "python", ["x"]],
+    ["// \"a\"\nconst b = \"c/d.ts\"; /* \"e\" */ const f = 'g-h';", "js", ["c", "d", "g-h", "ts"]],
+    ["$v = view('home'); # 'x'\n// 'y'", "php", ["home"]],
+    ["u := \"https://site.com/x\"\nt := \"duas palavras\"", "go", ["com", "https", "site", "x"]],
+    ["fn f<'a>(x: &'a str) -> &'static str { \"nome\" }", "rust", ["nome"]],
+    ["var url = \"http://a\"; // \"b\"", "csharp", ["a", "http"]]
+  ],
   "python": {
     "arestas": [
       "app/__init__.py -> app/nucleo.py",
       "app/__init__.py -> app/util.py",
+      "app/extra.py -> app/util.py",
       "app/modelos.py -> app/nucleo.py",
       "app/nucleo.py -> app/modelos.py",
       "app/nucleo.py -> app/servicos/pagamento.py (leve)",
       "app/nucleo.py -> app/util.py (leve)",
       "app/servicos/pagamento.py -> app/modelos.py",
+      "app/tarefa.py -> app/util.py",
       "app/util.py -> app/json.py",
       "scripts/rodar.py -> app/nucleo.py",
       "scripts/rodar.py -> scripts/util_local.py"
@@ -20,6 +64,9 @@
       ]
     ],
     "soltos": [
+      "app/solto.py"
+    ],
+    "semUso": [
       "app/solto.py"
     ]
   },
@@ -48,6 +95,9 @@
         "para": "app/Services/Orcamento.php",
         "regra": "models não pode importar services (ordem das camadas)"
       }
+    ],
+    "semUso": [
+      "app/Models/Pedido.php"
     ]
   },
   "kotlin": {
@@ -62,7 +112,8 @@
       "app/src/main/java/com/marco/caderno/ui/theme/Theme.kt -> app/src/main/java/com/marco/caderno/ui/theme/Color.kt (leve)"
     ],
     "ciclos": [],
-    "soltos": []
+    "soltos": [],
+    "semUso": []
   },
   "js": {
     "arestas": [
@@ -71,6 +122,7 @@
       "src/app.tsx -> src/servicos/api.ts",
       "src/index.ts -> src/app.tsx",
       "src/index.ts -> src/util/index.ts",
+      "src/legado.ts -> src/util/index.ts",
       "src/servicos/api.ts -> src/util/index.ts",
       "src/util/index.ts -> src/app.tsx"
     ],
@@ -81,7 +133,10 @@
         "src/util/index.ts"
       ]
     ],
-    "soltos": []
+    "soltos": [],
+    "semUso": [
+      "src/legado.ts"
+    ]
   },
   "dart": {
     "arestas": [
@@ -93,7 +148,8 @@
       "lib/telas/home.dart -> lib/telas/home.g.dart"
     ],
     "ciclos": [],
-    "soltos": []
+    "soltos": [],
+    "semUso": []
   },
   "go": {
     "arestas": [
@@ -108,7 +164,8 @@
       "usa_estoque.go -> internal/estoque/estoque.go"
     ],
     "ciclos": [],
-    "soltos": []
+    "soltos": [],
+    "semUso": []
   },
   "c": {
     "arestas": [
@@ -122,7 +179,8 @@
     "ciclos": [],
     "soltos": [
       "src/vazio.c"
-    ]
+    ],
+    "semUso": []
   },
   "csharp": {
     "arestas": [
@@ -136,6 +194,9 @@
     "ciclos": [],
     "soltos": [
       "GlobalUsings.cs"
+    ],
+    "semUso": [
+      "Relatorio.cs"
     ]
   },
   "rust": {
@@ -150,6 +211,7 @@
       "src/modelos/mod.rs -> src/modelos/item.rs (leve)"
     ],
     "ciclos": [],
-    "soltos": []
+    "soltos": [],
+    "semUso": []
   }
 }
