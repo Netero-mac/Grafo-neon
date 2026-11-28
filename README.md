@@ -230,6 +230,25 @@ Não entram na lista:
 
 No terminal, `grafo-neon verificar` mostra a mesma lista como aviso, sem falhar. No pull request, o comentário mostra só os arquivos que **passaram** a ficar sem uso com a mudança.
 
+## Roteiro de leitura
+
+Para quem chega num projeto novo: o painel **Roteiro de leitura** sugere uma ordem para ler os arquivos e entender como eles se encaixam.
+
+- Começa pela **base**: arquivos que não importam nada do projeto.
+- Cada arquivo vem **depois do que ele importa**. A camada de um arquivo é 1 + a maior camada do que ele importa.
+- Arquivos que se importam em círculo aparecem juntos, marcados com ↻.
+- Dentro da camada, primeiro vem o arquivo de que mais coisa depende.
+
+**Copiar roteiro** copia a lista inteira como tarefas em Markdown (`- [ ] arquivo`), para colar numa issue ou no seu caderno e ir marcando. Na ficha de cada arquivo, **Para entender, leia antes** mostra só o que é preciso ler antes daquele arquivo, na mesma ordem.
+
+No terminal:
+
+```bash
+grafo-neon roteiro                          # o projeto todo, por camadas
+grafo-neon roteiro --arquivo app/views.py   # só o que ler antes de app/views.py
+grafo-neon roteiro --markdown ROTEIRO.md    # lista de tarefas para ir marcando
+```
+
 ## Como funciona
 
 1. **Lista de arquivos:** o site pede a árvore do repositório à API do GitHub (2 consultas). Se o limite estourar, ele usa o espelho do [jsDelivr](https://www.jsdelivr.com/).
@@ -286,6 +305,7 @@ grafo_neon/     pacote Python (comando grafo-neon) e os arquivos que o site tamb
   regras.py       regras de arquitetura (grafo-neon.json), iguais às do grafo.js
   verificar.py    grafo-neon verificar: regras e ciclos, para CI e pre-commit
   impacto.py      grafo-neon impacto: o que depende do que mudou e os testes para rodar
+  roteiro.py      grafo-neon roteiro: uma ordem para ler o projeto, da base até os pontos de entrada
   grafo.js        algoritmos de grafo sem tela (ciclos, raio-X)
   render.js       desenho neon em Canvas
   estilo.css      estilos

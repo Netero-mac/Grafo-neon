@@ -106,7 +106,7 @@ button:disabled{opacity:.55;cursor:progress}
 .nota{color:var(--dim);font-size:13px;margin:22px 0 0}
 
 /* cartões de vidro com borda de luz */
-.ficha,.raiox,.ciclos,.menu{border:1px solid transparent;border-radius:16px;
+.ficha,.raiox,.roteiro,.ciclos,.menu{border:1px solid transparent;border-radius:16px;
   background:linear-gradient(var(--vidro),var(--vidro)) padding-box,
              linear-gradient(140deg,var(--b3),color-mix(in srgb,var(--lav) 16%,transparent) 32%,transparent 58%,color-mix(in srgb,var(--lav) 34%,transparent)) border-box;
   box-shadow:0 0 30px var(--b1),inset 0 0 34px color-mix(in srgb,var(--mag) 5%,transparent)}
@@ -118,12 +118,13 @@ button:disabled{opacity:.55;cursor:progress}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{min-height:34px;font-size:13px;padding:0 12px;border-radius:999px;border-color:var(--tubo-lav);background:color-mix(in srgb,var(--mag) 4%,#000);box-shadow:inset 0 0 8px var(--b1)}
 .chip .dist{font-size:11px;color:var(--dim);margin-left:4px}
+.chip .dist:first-child{margin:0 4px 0 0}
 .chip.mini{min-height:30px;font-size:12px;padding:0 10px;vertical-align:middle}
 .vazio{font-size:13px;color:#7d7190}
 
 /* títulos dos painéis com um raio na frente */
-.raiox h3,.ciclos h3{display:flex;align-items:center;gap:.45em;margin:0 0 8px;font:400 21px/1.2 var(--neon);letter-spacing:.02em}
-.raiox h3::before,.ciclos h3::before{content:"";width:.6em;height:.9em;flex:none;background:currentColor;
+.raiox h3,.roteiro h3,.ciclos h3{display:flex;align-items:center;gap:.45em;margin:0 0 8px;font:400 21px/1.2 var(--neon);letter-spacing:.02em}
+.raiox h3::before,.roteiro h3::before,.ciclos h3::before{content:"";width:.6em;height:.9em;flex:none;background:currentColor;
   -webkit-mask:var(--raio) center/contain no-repeat;mask:var(--raio) center/contain no-repeat}
 
 /* imports circulares: o mesmo vidro, com a luz da cor dos ciclos */
@@ -196,6 +197,17 @@ button:disabled{opacity:.55;cursor:progress}
 
 /* raio-X */
 .raiox{margin:0 0 22px;padding:16px 18px}
+.roteiro{margin:0 0 22px;padding:16px 18px}
+.roteiro h3{color:color-mix(in srgb,var(--lav) 45%,#fff);text-shadow:0 0 8px var(--lav),0 0 22px var(--b2)}
+.roteiro>p{margin:0 0 10px;font-size:14px;color:#dcd2e8;max-width:70ch}
+.roteiro h4{margin:14px 0 4px;font-size:13px;font-weight:600;color:color-mix(in srgb,var(--lav) 60%,#fff);letter-spacing:.02em}
+.roteiro ol{margin:0;padding-left:2.4em;font-size:13px;color:var(--dim)}
+.roteiro li{margin:4px 0;line-height:1.9}
+.roteiro li::marker{color:color-mix(in srgb,var(--lav) 70%,#fff)}
+.rot-cam{color:#7d7190;font-size:12px;overflow-wrap:anywhere}
+.rot-ciclo{color:color-mix(in srgb,var(--alerta) 50%,#fff);font-size:12px}
+.roteiro-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.roteiro .aviso-img{margin:8px 0 0}
 .raiox h3{color:color-mix(in srgb,var(--mag) 40%,#fff);text-shadow:0 0 8px var(--mag),0 0 22px var(--b2)}
 .raiox>p{margin:0 0 14px;font-size:14px;color:#dcd2e8;max-width:70ch}
 .rx-cols{display:grid;gap:18px}

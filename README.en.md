@@ -230,6 +230,25 @@ It's "possible" because a framework can still load a file through reflection or 
 
 In the terminal, `grafo-neon verificar` prints the same list as a warning, without failing. On a pull request, the comment shows only the files that **became** unused with the change.
 
+## Reading guide
+
+For anyone joining a new project: the **Roteiro de leitura** (reading guide) panel suggests an order to read the files and understand how they fit together.
+
+- It starts with the **base**: files that import nothing from the project.
+- Each file comes **after what it imports**. A file's layer is 1 + the highest layer of what it imports.
+- Files that import each other in a circle appear together, marked with ↻.
+- Within a layer, the file the most things depend on comes first.
+
+**Copiar roteiro** (copy guide) copies the whole list as Markdown tasks (`- [ ] file`), to paste into an issue or your notes and check off as you go. On each file's card, **Para entender, leia antes** (to understand it, read first) shows only what you need to read before that file, in the same order.
+
+In the terminal:
+
+```bash
+grafo-neon roteiro                          # the whole project, by layer
+grafo-neon roteiro --arquivo app/views.py   # only what to read before app/views.py
+grafo-neon roteiro --markdown ROTEIRO.md    # task list to check off
+```
+
 ## How it works
 
 1. **File list:** the site asks the GitHub API for the repository tree (2 requests). If the rate limit is hit, it falls back to the [jsDelivr](https://www.jsdelivr.com/) mirror.
@@ -286,6 +305,7 @@ grafo_neon/     Python package (the grafo-neon command) plus the files the site 
   regras.py       architecture rules (grafo-neon.json), the same as grafo.js
   verificar.py    grafo-neon verificar: rules and cycles, for CI and pre-commit
   impacto.py      grafo-neon impacto: what depends on what changed, and the tests to run
+  roteiro.py      grafo-neon roteiro: an order to read the project, from the base up to the entry points
   grafo.js        graph algorithms with no UI (cycles, X-ray)
   render.js       neon Canvas drawing
   estilo.css      styles

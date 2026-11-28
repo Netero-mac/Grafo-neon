@@ -122,6 +122,59 @@ def alcance(n: int, arestas) -> tuple[list[int], list[int]]:
     return [conta(ida, i) for i in range(n)], [conta(volta, i) for i in range(n)]
 
 
+
+def roteiro(n: int, arestas, caminhos, alvo: int | None = None) -> list[dict]:
+    """Roteiro de leitura: uma ordem para ler o projeto de baixo para cima.
+
+    Cada arquivo vem depois do que ele importa (todos os imports, leves também); arquivos que se
+    importam em círculo ficam juntos. Camada 1 = não importa nenhum arquivo do projeto; a camada de
+    um arquivo é 1 + a maior camada do que ele importa. Dentro da camada, primeiro o que mais coisa
+    usa. Com `alvo`, só o que ele precisa (direta ou indiretamente), terminando nele.
+    Devolve [{"i", "camada", "ciclo"}], igual ao G.roteiro do grafo.js.
+    """
+    comp = ciclos(n, [(e[0], e[1], False) for e in arestas])["comp"]
+    nc = max(comp, default=-1) + 1
+    membros = [[] for _ in range(nc)]
+    for i in range(n):
+        membros[comp[i]].append(i)
+    deps = [set() for _ in range(nc)]
+    usado_por = [[] for _ in range(nc)]
+    for e in arestas:
+        ca, cb = comp[e[0]], comp[e[1]]
+        if ca != cb and cb not in deps[ca]:
+            deps[ca].add(cb)
+            usado_por[cb].append(ca)
+    falta = [len(d) for d in deps]
+    camada = [1] * nc
+    fila = [c for c in range(nc) if not falta[c]]
+    for c in fila:  # a lista cresce durante o laço (ordem topológica, de Kahn)
+        for p in usado_por[c]:
+            camada[p] = max(camada[p], camada[c] + 1)
+            falta[p] -= 1
+            if not falta[p]:
+                fila.append(p)
+    _, afeta = alcance(n, arestas)
+    afeta_comp = [max(afeta[i] for i in m) for m in membros]
+    menor = [min(caminhos[i] for i in m) for m in membros]
+    nos = range(n)
+    if alvo is not None:
+        ida = [[] for _ in range(n)]
+        for e in arestas:
+            ida[e[0]].append(e[1])
+        precisa, pilha = {alvo}, [alvo]
+        while pilha:
+            for v in ida[pilha.pop()]:
+                if v not in precisa:
+                    precisa.add(v)
+                    pilha.append(v)
+        nos = precisa
+    ordem = sorted(nos, key=lambda i: (camada[comp[i]], -afeta_comp[comp[i]], menor[comp[i]], -afeta[i], caminhos[i]))
+    if alvo is not None:
+        ordem.remove(alvo)
+        ordem.append(alvo)
+    return [{"i": i, "camada": camada[comp[i]], "ciclo": len(membros[comp[i]]) > 1} for i in ordem]
+
+
 def dependentes(n: int, arestas, origem) -> dict[int, int]:
     """Arquivos que dependem (direta ou indiretamente) de algum arquivo de `origem`,
     com a distância: 1 = importa direto. Os da origem não entram."""

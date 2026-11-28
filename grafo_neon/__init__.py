@@ -877,6 +877,7 @@ SUBCOMANDOS = {
     "comparar": "compara com outra versão do git (para pull requests)",
     "verificar": "confere as regras de arquitetura e os ciclos (para CI)",
     "impacto": "lista o que pode ser afetado pelas mudanças e os testes para rodar",
+    "roteiro": "mostra uma ordem para ler o projeto, da base até os pontos de entrada",
 }
 
 
@@ -891,6 +892,9 @@ def main(argv=None):
         sys.exit(principal(argv[1:]))
     if argv and argv[0] == "impacto":
         from .impacto import principal
+        sys.exit(principal(argv[1:]))
+    if argv and argv[0] == "roteiro":
+        from .roteiro import principal
         sys.exit(principal(argv[1:]))
     desenhar(argv)
 
@@ -980,6 +984,7 @@ MODELO_HTML = r"""<!DOCTYPE html>
       <h4>Importa</h4><div class="chips" id="fDeps"></div>
       <h4>É importado por</h4><div class="chips" id="fUsos"></div>
       <h4 id="fAfetaTit">Se mudar, pode afetar</h4><div class="chips" id="fAfeta"></div>
+      <h4 id="fLerTit">Para entender, leia antes</h4><div class="chips" id="fLer"></div>
     </div>
     <p class="leg">Cada fio é um import entre dois arquivos do projeto: quem importa fica acima, o que é importado fica abaixo. O raio branco é a maior cadeia de dependências. Fios <span class="nome-cor-ciclo">vermelhos</span> são imports circulares.<span id="legRegras" hidden> Fios tracejados quebram as regras de arquitetura.</span><span id="legDif" hidden> Na comparação, fios <span class="nome-novo">verdes</span> são imports novos e fios pontilhados cinza, imports removidos.</span></p>
     <p class="cadeia" id="cadeia"></p>
@@ -1014,6 +1019,16 @@ MODELO_HTML = r"""<!DOCTYPE html>
         <p class="rx-sub">Ninguém importa estes arquivos, nenhum outro cita o nome deles entre aspas e eles não parecem ponto de entrada (main, rotas, telas, testes, configuração…). Confira antes de apagar: o framework ainda pode carregá-los por reflexão ou configuração.</p>
         <div class="chips" id="rxMortosLista"></div><p class="rx-fora" id="rxMortosFora" hidden></p></details>
       <details class="rx-soltos" id="rxSoltos" hidden><summary></summary><p></p></details>
+    </section>
+    <section class="roteiro" id="roteiro" aria-labelledby="roteiroTitulo">
+      <h3 id="roteiroTitulo">Roteiro de leitura</h3>
+      <p id="roteiroResumo"></p>
+      <div id="roteiroLista"></div>
+      <div class="roteiro-acoes">
+        <button type="button" id="roteiroMais" hidden>Mostrar todos</button>
+        <button type="button" id="roteiroCopiar">Copiar roteiro</button>
+      </div>
+      <p class="aviso-img" id="roteiroAviso" role="status" aria-live="polite"></p>
     </section>
     <p class="nota">Toque num rótulo ou perto de um fio para acender o que aquele arquivo puxa. Gerado pelo <a href="https://netero-mac.github.io/Grafo-neon/" target="_blank" rel="noopener">Grafo neon</a>.</p>
   </section>

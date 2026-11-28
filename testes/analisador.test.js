@@ -131,6 +131,16 @@ test('linguagem: ignora pastas de dependências, gerados e testes', () => {
   assert.equal(G.linguagem('README.md', false), null);
 });
 
+test('roteiro de leitura do projeto Python', () => {
+  const D = analisar('python'), c = D.nos.map(n => n.c);
+  assert.deepEqual(G.roteiro(D.nos.length, D.arestas, c).map(x => [x.camada, c[x.i]]), ESPERADO._roteiro_python);
+  const ciclo = G.roteiro(D.nos.length, D.arestas, c).filter(x => x.ciclo).map(x => c[x.i]);
+  assert.deepEqual(ciclo, ['app/modelos.py', 'app/nucleo.py', 'app/servicos/pagamento.py']);
+  // para um arquivo: só o que ele precisa, terminando nele
+  const r = G.roteiro(D.nos.length, D.arestas, c, c.indexOf('app/util.py')).map(x => c[x.i]);
+  assert.deepEqual(r, ['app/json.py', 'app/util.py']);
+});
+
 test('comparação de versões: imports novos, removidos e arquivos apagados', () => {
   const D = (arquivos, arestas) => ({ nos: arquivos.map(c => ({ n: c.split('/').pop().split('.')[0], c, l: 'python' })), arestas });
   // antes: a → b → c, d → b;  depois: a → b, a → e (novo), d apagado, c ficou solto

@@ -188,6 +188,55 @@ G.regras = function (config, caminhos, arestas) {
   return { camadas: c.camadas.map(x => x[0]), camadaDe, violacoes, erros: c.erros, porCamada, ciclosProibidos: c.ciclosProibidos };
 };
 /**
+ * Roteiro de leitura: uma ordem para ler o projeto de baixo para cima. Cada arquivo vem depois do que ele
+ * importa (todos os imports, leves também); arquivos que se importam em círculo ficam juntos. Camada 1 = não
+ * importa nenhum arquivo do projeto; a camada de um arquivo é 1 + a maior camada do que ele importa. Dentro da
+ * camada, primeiro o que mais coisa usa. Com `alvo`, só o que ele precisa, terminando nele.
+ * Retorna [{ i, camada, ciclo }], igual ao roteiro() do grafo.py.
+ */
+G.roteiro = function (N, arestas, caminhos, alvo) {
+  const comp = G.ciclos(N, arestas.map(e => [e[0], e[1]])).comp;
+  let nc = 0;
+  for (let i = 0; i < N; i++) nc = Math.max(nc, comp[i] + 1);
+  const membros = Array.from({ length: nc }, () => []);
+  for (let i = 0; i < N; i++) membros[comp[i]].push(i);
+  const deps = Array.from({ length: nc }, () => new Set()), usadoPor = Array.from({ length: nc }, () => []);
+  for (const e of arestas) {
+    const ca = comp[e[0]], cb = comp[e[1]];
+    if (ca !== cb && !deps[ca].has(cb)) { deps[ca].add(cb); usadoPor[cb].push(ca); }
+  }
+  const falta = deps.map(d => d.size), camada = new Int32Array(nc).fill(1);
+  const fila = [];
+  for (let c = 0; c < nc; c++) if (!falta[c]) fila.push(c);
+  for (let k = 0; k < fila.length; k++) {   // ordem topológica (Kahn)
+    const c = fila[k];
+    for (const p of usadoPor[c]) {
+      camada[p] = Math.max(camada[p], camada[c] + 1);
+      if (--falta[p] === 0) fila.push(p);
+    }
+  }
+  const afeta = G.raioX(N, arestas).afeta;
+  const afetaComp = membros.map(m => Math.max(...m.map(i => afeta[i])));
+  const menor = membros.map(m => m.map(i => caminhos[i]).reduce((x, y) => (y < x ? y : x)));
+  let nos = [...Array(N).keys()];
+  if (alvo !== undefined && alvo !== null && alvo >= 0) {
+    const ida = Array.from({ length: N }, () => []);
+    for (const e of arestas) ida[e[0]].push(e[1]);
+    const precisa = new Set([alvo]), pilha = [alvo];
+    while (pilha.length) for (const v of ida[pilha.pop()]) if (!precisa.has(v)) { precisa.add(v); pilha.push(v); }
+    nos = [...precisa];
+  }
+  const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+  nos.sort((a, b) => {
+    const ca = comp[a], cb = comp[b];
+    return camada[ca] - camada[cb] || afetaComp[cb] - afetaComp[ca] || cmp(menor[ca], menor[cb]) ||
+      afeta[b] - afeta[a] || cmp(caminhos[a], caminhos[b]);
+  });
+  if (alvo !== undefined && alvo !== null && alvo >= 0) { nos.splice(nos.indexOf(alvo), 1); nos.push(alvo); }
+  return nos.map(i => ({ i, camada: camada[comp[i]], ciclo: membros[comp[i]].length > 1 }));
+};
+
+/**
  * Junta duas versões do mesmo projeto num desenho só (comparação de ramos, commits ou pull request).
  * antes/depois: saídas do analisador ({ nos:[{n,c,l}], arestas }), de preferência sem corte.
  * opcoes: { base, alvo, arquivosAntes, arquivosDepois (caminhos de código de cada versão), maxNos }.

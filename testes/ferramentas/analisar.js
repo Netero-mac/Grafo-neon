@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Roda o analisador do site (analisador.js + grafo.js) numa pasta local e imprime o grafo em JSON.
-   Uso: node testes/ferramentas/analisar.js <pasta> [--sem-testes] [--max-nos N]
+   Uso: node testes/ferramentas/analisar.js <pasta> [--sem-testes] [--max-nos N] [--roteiro]
    Serve para os testes compararem o site com o grafo_neon.py. */
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -29,5 +29,6 @@ if (require.main === module) {
   const { arquivos, existe } = lerPasta(pasta, process.argv.includes('--sem-testes'));
   const k = process.argv.indexOf('--max-nos'), maxNos = k > 0 ? Number(process.argv[k + 1]) : 600;
   const D = G.analisar(arquivos, { titulo: path.basename(pasta), raiz: '', existe, maxNos });
+  if (process.argv.includes('--roteiro')) D.roteiro = G.roteiro(D.nos.length, D.arestas, D.nos.map(n => n.c));
   process.stdout.write(JSON.stringify(D));
 }

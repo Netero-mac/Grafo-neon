@@ -69,6 +69,13 @@ class TestAnalisador(unittest.TestCase):
         self.assertEqual(alcance(5, [(0, 1), (1, 2), (3, 1)]), ([2, 1, 0, 2, 0], [0, 2, 3, 0, 0]))
         self.assertEqual(dependentes(5, [(0, 1), (1, 2), (3, 1)], {2}), {1: 1, 0: 2, 3: 2})
 
+    def test_roteiro_de_leitura(self):
+        from grafo_neon.grafo import roteiro
+        d = grafo_neon.montar_grafo(FIXTURES / "python", False, 600, None)
+        c = [n["c"] for n in d["nos"]]
+        self.assertEqual([[x["camada"], c[x["i"]]] for x in roteiro(len(c), d["arestas"], c)], ESPERADO["_roteiro_python"])
+        self.assertEqual([c[x["i"]] for x in roteiro(len(c), d["arestas"], c, c.index("app/util.py"))], ["app/json.py", "app/util.py"])
+
     def test_regras_de_arquitetura(self):
         from grafo_neon import regras
         d = grafo_neon.montar_grafo(FIXTURES / "php", False, 600, None)
@@ -219,6 +226,29 @@ class TestComparar(unittest.TestCase):
         self.assertEqual((dados["dif"]["base"], dados["dif"]["alvo"]), ("main", "versão atual"))
 
 
+class TestRoteiro(unittest.TestCase):
+    def rodar(self, *args):
+        return subprocess.run([sys.executable, "-m", "grafo_neon", "roteiro", *args], capture_output=True, text=True, cwd=RAIZ)
+
+    def test_projeto_todo_em_camadas(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            md = Path(tmp) / "r.md"
+            r = self.rodar(str(FIXTURES / "python"), "--markdown", str(md))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("10 arquivos em 4 camadas", r.stdout)
+            self.assertLess(r.stdout.index("app/json.py"), r.stdout.index("app/util.py"))  # o que é importado vem antes
+            self.assertIn("1 arquivo sem nenhuma ligação ficou de fora", r.stdout)
+            texto_md = md.read_text(encoding="utf-8")
+            self.assertIn("## Camada 1 · base", texto_md)
+            self.assertIn("- [ ] `app/nucleo.py` ↻ ciclo", texto_md)
+            self.assertNotIn("\n\n\n", texto_md)
+
+    def test_um_arquivo(self):
+        r = self.rodar(str(FIXTURES / "python"), "--arquivo", "app/util.py")
+        self.assertEqual(r.stdout.strip().split("\n")[1:], ["  1. app/json.py", "  2. app/util.py"])
+        self.assertEqual(self.rodar(str(FIXTURES / "python"), "--arquivo", "nao/existe.py").returncode, 1)
+
+
 class TestVerificar(unittest.TestCase):
     def rodar(self, *args):
         return subprocess.run([sys.executable, "-m", "grafo_neon", "verificar", *args], capture_output=True, text=True, cwd=RAIZ)
@@ -343,6 +373,18 @@ class TestParidadeComOSite(unittest.TestCase):
                 self.assertEqual(texto(js), texto(py))
                 self.assertEqual(sorted((n["c"], n["n"]) for n in js["nos"]), sorted((n["c"], n["n"]) for n in py["nos"]))
                 self.assertEqual(js["semUso"], py["semUso"])
+
+    def test_mesmo_roteiro_de_leitura(self):
+        from grafo_neon.grafo import roteiro
+        for nome in PROJETOS:
+            with self.subTest(projeto=nome):
+                r = subprocess.run(["node", str(RAIZ / "testes" / "ferramentas" / "analisar.js"), str(FIXTURES / nome), "--roteiro"],
+                                   capture_output=True, text=True, check=True)
+                js = json.loads(r.stdout)
+                py = grafo_neon.montar_grafo(FIXTURES / nome, False, 600, None)
+                cp = [n["c"] for n in py["nos"]]
+                self.assertEqual([(x["camada"], js["nos"][x["i"]]["c"], x["ciclo"]) for x in js["roteiro"]],
+                                 [(x["camada"], cp[x["i"]], x["ciclo"]) for x in roteiro(len(cp), py["arestas"], cp)])
 
     def test_mesmo_corte_quando_passa_do_limite(self):
         # com empate de grau, os dois precisam cortar os mesmos arquivos

@@ -286,6 +286,59 @@ G.montar = function (D) {
       ds.querySelector('p').textContent = D.soltos.join(' · ') + (D.nSoltos > D.soltos.length ? ' …' : '');
     }
   }
+  // roteiro de leitura: da base (não importa nada) até os pontos de entrada; ciclos juntos
+  const caminhosRel = D.nos.map(n => relativoRaiz(n.c));
+  const rot = G.roteiro(N, A, caminhosRel).filter(x => grau(x.i) > 0);
+  const posRot = new Map(rot.map((x, k) => [x.i, k]));
+  const secRot = $('roteiro');
+  let rotTodos = false;
+  const desenharRoteiro = () => {
+    if (!secRot) return;
+    const nCam = rot.length ? rot[rot.length - 1].camada : 0, mostrar = rotTodos ? rot.length : Math.min(rot.length, 12);
+    $('roteiroResumo').textContent = rot.length
+      ? 'Uma ordem para ler o projeto e entender como ele se encaixa: ' + rot.length + ' arquivos em ' + nCam + (nCam === 1 ? ' camada' : ' camadas') +
+        ', da base (que não importa nada do projeto) até os pontos de entrada. Cada arquivo vem depois do que ele importa; quem se importa em círculo aparece junto.'
+      : '';
+    let html = '', camada = 0;
+    for (let k = 0; k < mostrar; k++) {
+      const x = rot[k];
+      if (x.camada !== camada) {
+        if (camada) html += '</ol>';
+        camada = x.camada;
+        html += '<h4>Camada ' + camada + (camada === 1 ? ' · base' : '') + '</h4><ol start="' + (k + 1) + '">';
+      }
+      html += '<li>' + nomeBtn(x.i) + (x.ciclo ? ' <span class="rot-ciclo">↻ ciclo</span>' : '') +
+        ' <span class="rot-cam">' + esc(caminhosRel[x.i]) + '</span></li>';
+    }
+    $('roteiroLista').innerHTML = html + (camada ? '</ol>' : '');
+    const bm = $('roteiroMais');
+    bm.hidden = rot.length <= 12;
+    bm.textContent = rotTodos ? 'Mostrar menos' : 'Mostrar todos (' + rot.length + ')';
+    secRot.hidden = !rot.length;
+  };
+  desenharRoteiro();
+  const roteiroMarkdown = () => {
+    const linhas = ['# Roteiro de leitura · ' + D.titulo, '',
+      'Comece pela base (arquivos que não importam nada do projeto) e suba até os pontos de entrada. Cada arquivo vem depois do que ele importa.'];
+    let camada = 0;
+    for (const x of rot) {
+      if (x.camada !== camada) { camada = x.camada; linhas.push('', '## Camada ' + camada + (camada === 1 ? ' · base (não importa nada do projeto)' : ''), ''); }
+      linhas.push('- [ ] `' + caminhosRel[x.i] + '`' + (x.ciclo ? ' ↻ ciclo' : ''));
+    }
+    linhas.push('', '<sub>Gerado pelo [Grafo neon](https://github.com/Netero-mac/Grafo-neon).</sub>', '');
+    return linhas.join('\n');
+  };
+  async function copiar(txt) {
+    try { await navigator.clipboard.writeText(txt); return true; } catch (e) { /* sem acesso: tenta o jeito antigo */ }
+    const ta = document.createElement('textarea');
+    ta.value = txt; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+
   $('cadeia').innerHTML = '<b>Maior cadeia (' + tronco.length + ' arquivos):</b> ' + tronco.map(i => esc(D.nos[i].n)).join(' → ');
   $('lista').innerHTML = D.nos.map(n => '<option value="' + esc(n.n) + '">').join('');
 
@@ -854,6 +907,18 @@ G.montar = function (D) {
       || '<span class="vazio">nenhum</span>';
     $('fDeps').innerHTML = chips(out[i]);
     $('fUsos').innerHTML = chips(inn[i]);
+    const fl = $('fLer');
+    if (fl) {
+      // o que ler antes deste arquivo: tudo o que ele importa, direta ou indiretamente, na ordem do roteiro
+      const precisa = new Set([i]), pilha = [i];
+      while (pilha.length) for (const v of out[pilha.pop()]) if (!precisa.has(v)) { precisa.add(v); pilha.push(v); }
+      precisa.delete(i);
+      const antes = [...precisa].sort((a, b) => (posRot.get(a) ?? 1e9) - (posRot.get(b) ?? 1e9));
+      $('fLerTit').textContent = 'Para entender, leia antes (' + antes.length + ')';
+      fl.innerHTML = antes.slice(0, 20).map((k, n) => '<button type="button" class="chip" data-i="' + k + '"><span class="dist">' + (n + 1) +
+        '</span> ' + esc(D.nos[k].n) + '</button>').join('') + (antes.length > 20 ? '<span class="vazio">e mais ' + (antes.length - 20) + '</span>' : '') ||
+        '<span class="vazio">nada: ele não importa nenhum arquivo do projeto</span>';
+    }
     const fa = $('fAfeta');
     if (fa) {
       // tudo o que depende deste arquivo, dos mais próximos aos mais distantes
@@ -883,6 +948,15 @@ G.montar = function (D) {
     catch (e) { if (aviso) aviso.textContent = 'Não consegui gerar a imagem (' + ((e && e.message) || e) + ').'; }
     finally { b.disabled = false; if (menu) menu.open = false; }
   }));
+  if (secRot) on(secRot, 'click', async ev => {
+    const b = ev.target.closest('.chip');
+    if (b) { selecionar(+b.dataset.i); fig.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' }); return; }
+    if (ev.target.closest('#roteiroMais')) { rotTodos = !rotTodos; desenharRoteiro(); return; }
+    if (ev.target.closest('#roteiroCopiar')) {
+      const ok = await copiar(roteiroMarkdown());
+      $('roteiroAviso').textContent = ok ? 'Roteiro copiado como lista de tarefas em Markdown (' + rot.length + ' arquivos).' : 'Não consegui copiar neste navegador.';
+    }
+  });
   if (secR) on(secR, 'click', ev => {
     const b = ev.target.closest('.chip');
     if (b) { selecionar(+b.dataset.i); fig.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' }); }
