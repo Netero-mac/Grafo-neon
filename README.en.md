@@ -300,13 +300,13 @@ exemplo.json    example graph shown on first load (pytest's core)
 action.yml      the GitHub Action (acao/comentar.sh creates or updates the PR comment)
 grafo_neon/     Python package (the grafo-neon command) plus the files the site also uses:
   __init__.py     Python analyzers and page generation
-  grafo.py        cycles and reach in Python, the same as grafo.js
+  grafo.py        cycles, reach and reading guide in Python, the same as grafo.js
   comparar.py     grafo-neon comparar: differences between versions and the PR report
   regras.py       architecture rules (grafo-neon.json), the same as grafo.js
   verificar.py    grafo-neon verificar: rules and cycles, for CI and pre-commit
   impacto.py      grafo-neon impacto: what depends on what changed, and the tests to run
   roteiro.py      grafo-neon roteiro: an order to read the project, from the base up to the entry points
-  grafo.js        graph algorithms with no UI (cycles, X-ray)
+  grafo.js        graph algorithms with no UI (cycles, X-ray, rules, reading guide and version comparison)
   render.js       neon Canvas drawing
   estilo.css      styles
 pyproject.toml  package configuration for PyPI (how to publish: docs/PUBLICAR.md, in Portuguese)

@@ -300,13 +300,13 @@ exemplo.json    grafo de exemplo mostrado na abertura (núcleo do pytest)
 action.yml      a GitHub Action (acao/comentar.sh cria ou atualiza o comentário no PR)
 grafo_neon/     pacote Python (comando grafo-neon) e os arquivos que o site também usa:
   __init__.py     analisadores em Python e geração da página
-  grafo.py        ciclos e alcance em Python, iguais aos do grafo.js
+  grafo.py        ciclos, alcance e roteiro em Python, iguais aos do grafo.js
   comparar.py     grafo-neon comparar: diferença entre versões e relatório do PR
   regras.py       regras de arquitetura (grafo-neon.json), iguais às do grafo.js
   verificar.py    grafo-neon verificar: regras e ciclos, para CI e pre-commit
   impacto.py      grafo-neon impacto: o que depende do que mudou e os testes para rodar
   roteiro.py      grafo-neon roteiro: uma ordem para ler o projeto, da base até os pontos de entrada
-  grafo.js        algoritmos de grafo sem tela (ciclos, raio-X)
+  grafo.js        algoritmos de grafo sem tela (ciclos, raio-X, regras, roteiro e comparação de versões)
   render.js       desenho neon em Canvas
   estilo.css      estilos
 pyproject.toml  configuração do pacote para o PyPI (como publicar: docs/PUBLICAR.md)
