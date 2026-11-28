@@ -973,6 +973,7 @@ MODELO_HTML = r"""<!DOCTYPE html>
       <h3 id="fNome"></h3>
       <p class="cam" id="fCam"></p>
       <p class="num" id="fNum"></p>
+      <p class="fdif" id="fDif" hidden></p>
       <p class="fregra" id="fRegra" hidden></p>
       <p class="fciclo" id="fCiclo" hidden></p>
       <p class="fmorto" id="fMorto" hidden>Ninguém importa este arquivo e ele não parece ponto de entrada: pode ser código morto.</p>
@@ -980,8 +981,14 @@ MODELO_HTML = r"""<!DOCTYPE html>
       <h4>É importado por</h4><div class="chips" id="fUsos"></div>
       <h4 id="fAfetaTit">Se mudar, pode afetar</h4><div class="chips" id="fAfeta"></div>
     </div>
-    <p class="leg">Cada fio é um import entre dois arquivos do projeto: quem importa fica acima, o que é importado fica abaixo. O raio branco é a maior cadeia de dependências. Fios <span class="nome-cor-ciclo">vermelhos</span> são imports circulares.<span id="legRegras" hidden> Fios tracejados quebram as regras de arquitetura.</span></p>
+    <p class="leg">Cada fio é um import entre dois arquivos do projeto: quem importa fica acima, o que é importado fica abaixo. O raio branco é a maior cadeia de dependências. Fios <span class="nome-cor-ciclo">vermelhos</span> são imports circulares.<span id="legRegras" hidden> Fios tracejados quebram as regras de arquitetura.</span><span id="legDif" hidden> Na comparação, fios <span class="nome-novo">verdes</span> são imports novos e fios pontilhados cinza, imports removidos.</span></p>
     <p class="cadeia" id="cadeia"></p>
+    <section class="mudancas" id="mudancas" aria-labelledby="mudancasTitulo" hidden>
+      <h3 id="mudancasTitulo">O que mudou</h3>
+      <p id="mudancasResumo"></p>
+      <ul id="mudancasLista"></ul>
+      <button type="button" id="btnMudancas" aria-pressed="false" hidden>Destacar mudanças</button>
+    </section>
     <section class="ciclos" id="ciclos" aria-labelledby="ciclosTitulo">
       <h3 id="ciclosTitulo">Imports circulares</h3>
       <p id="ciclosResumo"></p>

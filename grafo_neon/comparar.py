@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from . import analisar_pasta, gerar_html, montar_grafo, nomes_curtos, sem_uso
 from .grafo import ciclos
@@ -120,6 +120,36 @@ def comparar(antes: dict, depois: dict, config: dict | None = None) -> dict:
                          if not ed[(a, b)] and a in grupo_de and grupo_de[a] == grupo_de.get(b)
                          and any(cd[grupo_de[a]] is c for c in novos)],
     }
+
+
+def com_diferenca(dados: dict, r: dict, antes: dict, depois: dict, base: str, alvo: str) -> dict:
+    """Acrescenta ao grafo da versão nova o que a página precisa para desenhar a comparação (D.dif, como o
+    G.diferenca do site): imports novos em verde, removidos e arquivos apagados como fantasmas."""
+    nos = dados["nos"]
+    idx = {n["c"]: i for i, n in enumerate(nos)}
+    nomes = {n["n"] for n in nos}
+    ling_antes = {n["caminho"]: n["ling"] for n in antes["nos"]}
+
+    def no(c):
+        if c not in idx:
+            nome = PurePosixPath(c).stem
+            nome = c if nome in nomes else nome
+            idx[c] = len(nos)
+            nos.append({"n": nome, "c": c, "l": ling_antes.get(c, "")})
+            nomes.add(nome)
+        return idx[c]
+
+    removidas = [[no(e[0]), no(e[1])] for e in r["removidas"]]
+    tinha, tem = {n["caminho"] for n in antes["nos"]}, {n["caminho"] for n in depois["nos"]}
+    dados["dif"] = {
+        "base": base, "alvo": alvo,
+        "novas": [[idx[e[0]], idx[e[1]]] for e in r["novas"] if e[0] in idx and e[1] in idx],
+        "removidas": removidas,
+        "nosNovos": [i for i, n in enumerate(nos) if n["c"] not in tinha],
+        "nosRemovidos": [i for i, n in enumerate(nos) if n["c"] not in tem],
+        "nNovas": len(r["novas"]), "nRemovidas": len(r["removidas"]),
+    }
+    return dados
 
 
 # ---------------------------------------------------------------- relatório
@@ -259,7 +289,7 @@ def principal(argv=None) -> int:
     p.add_argument("--sem-testes", action="store_true", help="ignora pastas e arquivos de teste")
     p.add_argument("--markdown", metavar="ARQUIVO", help="salva o relatório em Markdown (o texto do comentário no PR)")
     p.add_argument("--json", metavar="ARQUIVO", help="salva o resultado em JSON")
-    p.add_argument("--html", metavar="ARQUIVO", help="salva a página do grafo da versão atual")
+    p.add_argument("--html", metavar="ARQUIVO", help="salva a página do grafo da versão atual, com o que mudou desenhado")
     p.add_argument("--link", help='endereço para o link "ver o grafo completo" do relatório')
     p.add_argument("--titulo", help="nome do projeto no relatório")
     p.add_argument("--falhar-com-ciclo-novo", action="store_true", help="sai com código 1 se a mudança criar um ciclo de imports")
@@ -318,6 +348,7 @@ def principal(argv=None) -> int:
             Path(a.json).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
         if a.html:
             dados = montar_grafo(raiz_depois, a.sem_testes, 600, titulo, analise=analise_depois)
+            com_diferenca(dados, r, analise_antes, analise_depois, a.base, a.head or "versão atual")
             Path(a.html).parent.mkdir(parents=True, exist_ok=True)
             Path(a.html).write_text(gerar_html(dados), encoding="utf-8")
 

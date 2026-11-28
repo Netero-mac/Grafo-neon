@@ -1,7 +1,9 @@
 /* Grafo neon — desenho do grafo de dependências em Canvas, no estilo raio neon.
    Usado pelo site (index.html) e pelas páginas geradas pelo grafo_neon.py.
    API: GrafoNeon.montar(D) → { destruir() }, com D = { titulo, nos:[{n,c,l}], arestas:[[a,b]], ling, url?, blob? }
-   (a → b quer dizer "a importa b"). A página precisa ter os elementos com os ids usados abaixo. */
+   (a → b quer dizer "a importa b"). A página precisa ter os elementos com os ids usados abaixo.
+   Comparação de versões (opcional): D.dif = { base, alvo, novas:[[a,b]], removidas:[[a,b]], nosNovos:[i], nosRemovidos:[i] }.
+   D.arestas é a versão nova; as removidas e os arquivos apagados entram só no desenho, como fantasmas. */
 (function () {
 'use strict';
 const G = window.GrafoNeon = window.GrafoNeon || {};
@@ -14,19 +16,19 @@ const PALETAS = {
   neon: { nome: 'Neon', poeira: [120, 90, 155], tubo: [140, 92, 200], gancho: [150, 104, 212], raiz: [205, 160, 255], brilho: [175, 105, 230],
     fio: [226, 112, 255], acumulo: [255, 150, 255], pelo: [210, 165, 245], sombra: '#ff5cf4', glow: [255, 110, 245], tranca: [255, 150, 250],
     meio: [255, 215, 255], destaque: [255, 175, 255], dep: '#c9a6ff', rotuloSel: '#ff8cf7',
-    ciclo: '#ff3b5c', cicloClaro: '#ff9db0', cicloNome: 'vermelhos', regra: '#ffb020', regraClaro: '#ffd27a', css: { mag: '#ff5cf4', lav: '#a77bd6' } },
+    ciclo: '#ff3b5c', cicloClaro: '#ff9db0', cicloNome: 'vermelhos', regra: '#ffb020', regraClaro: '#ffd27a', novo: '#3dff8f', novoClaro: '#a8ffcb', css: { mag: '#ff5cf4', lav: '#a77bd6' } },
   ouro: { nome: 'Ouro', poeira: [125, 105, 62], tubo: [150, 110, 40], gancho: [170, 125, 45], raiz: [255, 215, 140], brilho: [200, 150, 60],
     fio: [238, 192, 96], acumulo: [255, 222, 145], pelo: [228, 192, 122], sombra: '#ffb000', glow: [255, 190, 70], tranca: [255, 210, 120],
     meio: [255, 242, 205], destaque: [255, 226, 152], dep: '#e8c88a', rotuloSel: '#ffcf5c',
-    ciclo: '#ff4040', cicloClaro: '#ff9c9c', cicloNome: 'vermelhos', regra: '#35d0ff', regraClaro: '#a5ecff', css: { mag: '#ffc94d', lav: '#c9a25a' } },
+    ciclo: '#ff4040', cicloClaro: '#ff9c9c', cicloNome: 'vermelhos', regra: '#35d0ff', regraClaro: '#a5ecff', novo: '#3dff8f', novoClaro: '#a8ffcb', css: { mag: '#ffc94d', lav: '#c9a25a' } },
   gelo: { nome: 'Gelo', poeira: [72, 100, 140], tubo: [60, 110, 190], gancho: [70, 125, 205], raiz: [160, 220, 255], brilho: [80, 150, 230],
     fio: [110, 200, 255], acumulo: [165, 232, 255], pelo: [150, 200, 240], sombra: '#3ad1ff', glow: [90, 200, 255], tranca: [140, 220, 255],
     meio: [218, 246, 255], destaque: [172, 236, 255], dep: '#9fc3ff', rotuloSel: '#7fe3ff',
-    ciclo: '#ff4d6d', cicloClaro: '#ffa3b4', cicloNome: 'vermelhos', regra: '#ffb020', regraClaro: '#ffd27a', css: { mag: '#5ce1ff', lav: '#7aa7d6' } },
+    ciclo: '#ff4d6d', cicloClaro: '#ffa3b4', cicloNome: 'vermelhos', regra: '#ffb020', regraClaro: '#ffd27a', novo: '#3dff8f', novoClaro: '#a8ffcb', css: { mag: '#5ce1ff', lav: '#7aa7d6' } },
   brasa: { nome: 'Brasa', poeira: [130, 72, 50], tubo: [170, 70, 30], gancho: [185, 80, 35], raiz: [255, 180, 110], brilho: [220, 100, 40],
     fio: [255, 142, 62], acumulo: [255, 192, 122], pelo: [240, 162, 102], sombra: '#ff6a00', glow: [255, 130, 50], tranca: [255, 172, 92],
     meio: [255, 232, 192], destaque: [255, 202, 142], dep: '#ffc48a', rotuloSel: '#ffb070',
-    ciclo: '#2fd5ff', cicloClaro: '#9eeaff', cicloNome: 'azuis', regra: '#b07bff', regraClaro: '#d8c2ff', css: { mag: '#ff8a3d', lav: '#d08a5a' } },
+    ciclo: '#2fd5ff', cicloClaro: '#9eeaff', cicloNome: 'azuis', regra: '#b07bff', regraClaro: '#d8c2ff', novo: '#3dff8f', novoClaro: '#a8ffcb', css: { mag: '#ff8a3d', lav: '#d08a5a' } },
 };
 G.paletas = PALETAS;
 const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
@@ -38,7 +40,7 @@ try {
 } catch (e) { /* sem acesso ao armazenamento */ }
 function aplicarCss(P) {
   const r = document.documentElement.style;
-  r.setProperty('--mag', P.css.mag); r.setProperty('--lav', P.css.lav); r.setProperty('--alerta', P.ciclo); r.setProperty('--regra', P.regra);
+  r.setProperty('--mag', P.css.mag); r.setProperty('--lav', P.css.lav); r.setProperty('--alerta', P.ciclo); r.setProperty('--regra', P.regra); r.setProperty('--novo', P.novo);
   document.querySelectorAll('.nome-cor-ciclo').forEach(el => { el.textContent = P.cicloNome; });
 }
 
@@ -58,18 +60,24 @@ G.montar = function (D) {
   aplicarCss(P);
   const destruir = () => { vivo = false; ac.abort(); if (ro) ro.disconnect(); cancelAnimationFrame(rafId); };
   const N = D.nos.length, A = D.arestas, E = A.length;
+  // comparação entre versões: imports novos em verde; removidos e arquivos apagados como fantasmas
+  const DF = D.dif && typeof D.dif === 'object' ? D.dif : null;
+  const RM = DF ? DF.removidas || [] : [], ER = RM.length;
+  const fantasma = new Uint8Array(N), noNovo = new Uint8Array(N);
+  if (DF) { for (const i of DF.nosRemovidos || []) fantasma[i] = 1; for (const i of DF.nosNovos || []) noNovo[i] = 1; }
+  const nReais = N - fantasma.reduce((s, x) => s + x, 0);
 
   // estado da página
   fig.querySelectorAll('.vazio-fig').forEach(n => n.remove());
   $('ficha').hidden = true; $('limpar').hidden = true; $('busca').value = '';
   $('titulo').textContent = D.titulo;
   document.title = D.titulo + ' · Grafo neon';
-  $('meta').textContent = N + ' arquivos · ' + E + ' dependências' +
-    Object.entries(D.ling || {}).map(([k, v]) => ' · ' + k + ' ' + v).join('');
+  $('meta').textContent = nReais + ' arquivos · ' + E + ' dependências' +
+    Object.entries(D.ling || {}).map(([k, v]) => ' · ' + k + ' ' + v).join('') + (DF ? ' · comparando com ' + DF.base : '');
   const origem = $('origem');
   if (origem) { origem.hidden = !D.url; if (D.url) origem.href = D.url; }
 
-  if (!E) {
+  if (!E && !ER) {
     const m = document.createElement('div');
     m.className = 'vazio-fig';
     m.textContent = 'Não encontrei imports entre os arquivos deste projeto.';
@@ -141,6 +149,25 @@ G.montar = function (D) {
     if (m < Infinity) L[i] = Math.max(0, m - 1);
   }
   const nL = Math.max(2, tronco.length);
+  // vizinhos pelos imports removidos: arquivos sem import na versão nova ficam perto de onde estavam
+  const outR = [], innR = [];
+  for (let i = 0; i < N; i++) { outR.push([]); innR.push([]); }
+  for (const [a, b] of RM) { outR[a].push(b); innR[b].push(a); }
+  for (let i = 0; i < N; i++) if (!grau(i) && (outR[i].length || innR[i].length)) {
+    let soma = 0, c = 0;
+    for (const v of outR[i]) { soma += L[v] - 1; c++; }
+    for (const u of innR[i]) { soma += L[u] + 1; c++; }
+    L[i] = Math.max(0, Math.round(soma / c));
+  }
+  // imports novos (índices em A)
+  const chaveA = new Map(A.map(([a, b], e) => [a * 1e6 + b, e]));
+  const novasE = DF ? (DF.novas || []).map(([a, b]) => chaveA.get(a * 1e6 + b)).filter(e => e !== undefined) : [];
+  const novaE = new Uint8Array(E);
+  for (const e of novasE) novaE[e] = 1;
+  const mudados = new Set();
+  for (const e of novasE) { mudados.add(A[e][0]); mudados.add(A[e][1]); }
+  for (const [a, b] of RM) { mudados.add(a); mudados.add(b); }
+  for (let i = 0; i < N; i++) if (fantasma[i] || noNovo[i]) mudados.add(i);
 
   // imports circulares (só os que rodam no carregamento)
   const cic = G.ciclos(N, A), tamComp = new Int32Array(N);
@@ -149,7 +176,7 @@ G.montar = function (D) {
   for (let e = 0; e < E; e++) { const [a, b, leve] = A[e]; if (!leve && cic.comp[a] === cic.comp[b] && tamComp[cic.comp[a]] > 1) cicloE[e] = 1; }
   const grupoDe = new Map();
   cic.grupos.forEach(gr => { for (const i of gr.nos) grupoDe.set(i, gr); });
-  let modo = '';   // '' | 'ciclos' | 'regras': o que fica aceso enquanto o resto apaga
+  let modo = '';   // '' | 'ciclos' | 'regras' | 'mudancas': o que fica aceso enquanto o resto apaga
   const indice = new Map(D.nos.map((n, i) => [n.c, i]));
   const mortos = new Set((D.semUso || []).map(c => indice.get(c)).filter(i => i !== undefined));
   const nomeBtn = i => '<button type="button" class="chip mini" data-i="' + i + '">' + esc(D.nos[i].n) + '</button>';
@@ -194,6 +221,32 @@ G.montar = function (D) {
     }
   }
 
+  // comparação de versões: resumo e lista do que mudou
+  const secM = $('mudancas');
+  if (secM) {
+    secM.hidden = !DF;
+    if ($('legDif')) $('legDif').hidden = !DF;
+    if (DF) {
+      const nn = DF.nNovas != null ? DF.nNovas : novasE.length, nr = DF.nRemovidas != null ? DF.nRemovidas : ER;
+      const an = (DF.nosNovos || []).length, aa = (DF.nosRemovidos || []).length;
+      const emCiclo = novasE.filter(e => cicloE[e]).length;
+      const pl = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+      $('mudancasResumo').innerHTML = 'Comparando <b>' + esc(DF.alvo || 'a versão nova') + '</b> com <b>' + esc(DF.base || 'a base') + '</b>: ' +
+        (nn || nr ? pl(nn, 'import novo', 'imports novos') + ' (fios verdes) e ' + pl(nr, 'removido', 'removidos') + ' (fios pontilhados)'
+          : 'nenhuma mudança nos imports entre arquivos') +
+        (an || aa ? '; ' + pl(an, 'arquivo novo', 'arquivos novos') + ' e ' + pl(aa, 'apagado', 'apagados') : '') + '.' +
+        (emCiclo ? ' <span class="alerta">' + pl(emCiclo, 'import novo faz', 'imports novos fazem') + ' parte de um ciclo.</span>' : '');
+      const item = (a, b, cls, seta) => '<li class="' + cls + '">' + nomeBtn(a) + ' <span class="seta-dif">' + seta + '</span> ' + nomeBtn(b) + '</li>';
+      $('mudancasLista').innerHTML =
+        novasE.slice(0, 8).map(e => item(A[e][0], A[e][1], 'nova' + (cicloE[e] ? ' em-ciclo' : ''), '→')).join('') +
+        (novasE.length > 8 ? '<li class="vazio">e mais ' + (novasE.length - 8) + ' imports novos</li>' : '') +
+        RM.slice(0, 8).map(([a, b]) => item(a, b, 'removida', '⇢')).join('') +
+        (ER > 8 ? '<li class="vazio">e mais ' + (ER - 8) + ' removidos</li>' : '');
+      const bm = $('btnMudancas');
+      bm.hidden = !mudados.size; bm.setAttribute('aria-pressed', 'false'); bm.textContent = 'Destacar mudanças';
+    }
+  }
+
   // raio-X: quanto cada arquivo puxa e quanto depende dele
   const rx = G.raioX(N, A), secR = $('raiox');
   if (secR) {
@@ -208,7 +261,7 @@ G.montar = function (D) {
     for (let i = 1; i < N; i++) if (rx.afeta[i] > rx.afeta[maisCritico]) maisCritico = i;
     let txt = 'Maior cadeia: ' + tronco.length + ' arquivos. Cada arquivo importa em média ' + (E / N).toFixed(1).replace('.', ',') +
       ' outros do projeto. Uma mudança em ' + D.nos[maisCritico].n + ' pode chegar a ' + pct(rx.afeta[maisCritico]) + '% dos arquivos.';
-    if (D.lidos) {
+    if (D.lidos && !DF) {
       const cortados = D.lidos - N - (D.nSoltos || 0);
       txt += ' Dos ' + D.lidos + ' arquivos de código lidos, ' + N + ' estão no desenho' + (cortados > 0 ? ' (' + cortados + ' ficaram de fora pelo limite de tamanho)' : '') + '.';
     }
@@ -261,7 +314,9 @@ G.montar = function (D) {
         let s = 0, c = 0;
         for (const v of out[i]) { s += X[v]; c++; }
         for (const v of inn[i]) { s += X[v]; c++; }
-        X[i] = X[i] * 0.65 + (s / c) * 0.35 + gauss() * 0.02;
+        for (const v of outR[i]) { s += X[v]; c++; }
+        for (const v of innR[i]) { s += X[v]; c++; }
+        if (c) X[i] = X[i] * 0.65 + (s / c) * 0.35 + gauss() * 0.02;
       }
       let m = 0, c = 0, q = 0;
       for (let i = 0; i < N; i++) if (tpos[i] < 0) { m += X[i]; c++; }
@@ -318,7 +373,8 @@ G.montar = function (D) {
     }
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     gb.clearRect(0, 0, W, H);
-    const alfa = e => (foco ? (foco.ar[e] ? 1 : 0.22) : modo === 'ciclos' ? (cicloE[e] ? 1 : 0.12) : modo === 'regras' ? (violE[e] ? 1 : 0.12) : 1);
+    const alfa = e => (foco ? (foco.ar[e] ? 1 : 0.22) : modo === 'ciclos' ? (cicloE[e] ? 1 : 0.12) : modo === 'regras' ? (violE[e] ? 1 : 0.12)
+      : modo === 'mudancas' ? (novaE[e] ? 1 : 0.12) : 1);
 
     // poeira de fundo
     const nb = Math.round(170 * W * H / (850 * 1100));
@@ -436,7 +492,7 @@ G.montar = function (D) {
       for (const [cor, larg, sombra] of [['rgba(20,0,8,0.55)', 3.2, 0], [P.ciclo, modo === 'ciclos' ? 1.8 : 1.3, modo === 'ciclos' ? 10 : 6]]) {
         g.strokeStyle = cor; g.lineWidth = Math.max(0.9, larg * s);
         g.shadowColor = P.ciclo; g.shadowBlur = sombra;
-        for (let e = 0; e < E; e++) if (cicloE[e]) { g.globalAlpha = foco && !foco.ar[e] ? 0.25 : modo === 'regras' ? 0.2 : 1; curva(e * F * 8); }
+        for (let e = 0; e < E; e++) if (cicloE[e]) { g.globalAlpha = foco && !foco.ar[e] ? 0.25 : modo && modo !== 'ciclos' ? 0.2 : 1; curva(e * F * 8); }
       }
       g.shadowBlur = 0; g.globalAlpha = 1;
     }
@@ -448,9 +504,44 @@ G.montar = function (D) {
       for (const [cor, larg, sombra] of [['rgba(20,10,0,0.55)', 3.2, 0], [P.regra, modo === 'regras' ? 1.9 : 1.4, modo === 'regras' ? 10 : 6]]) {
         g.strokeStyle = cor; g.lineWidth = Math.max(0.9, larg * s);
         g.shadowColor = P.regra; g.shadowBlur = sombra;
-        for (const v of rg.violacoes) { g.globalAlpha = foco && !foco.ar[v.e] ? 0.25 : modo === 'ciclos' ? 0.2 : 1; curva(v.e * F * 8); }
+        for (const v of rg.violacoes) { g.globalAlpha = foco && !foco.ar[v.e] ? 0.25 : modo && modo !== 'regras' ? 0.2 : 1; curva(v.e * F * 8); }
       }
       g.setLineDash([]); g.shadowBlur = 0; g.globalAlpha = 1;
+    }
+
+    // comparação: removidos como fantasmas pontilhados, novos em verde, e os arquivos novos e apagados
+    if (DF && (ER || novasE.length || mudados.size)) {
+      const vis = (a, b) => (foco ? (a === sel || b === sel ? 1 : 0.18) : modo && modo !== 'mudancas' ? 0.15 : 1);
+      const k = Math.max(s, 0.7);
+      g.setLineDash([2 * k, 4 * k]);
+      const doSel = r => foco && (RM[r][0] === sel || RM[r][1] === sel);
+      for (const [cor, larg, so] of [['rgba(0,0,0,0.6)', 2.6, false], ['rgba(214,204,228,0.62)', 1.1, false],
+        ['rgba(0,0,0,0.7)', 3.4, true], ['rgba(240,234,250,0.95)', 1.7, true]]) {
+        g.strokeStyle = cor; g.lineWidth = Math.max(0.8, larg * s);
+        for (let r = 0; r < ER; r++) {
+          if (so && !doSel(r)) continue;
+          const [a, bb] = RM[r], x0 = PX[a], y0 = PY[a], x3 = PX[bb], y3 = PY[bb], dy = y3 - y0;
+          const amp = W * (0.05 + 0.22 * Math.min(1, Math.abs(dy) / (H * 0.45))) * (((a * 31 + bb * 17) % 2) ? 1 : -1);
+          g.globalAlpha = vis(a, bb);
+          g.beginPath(); g.moveTo(x0, y0);
+          g.bezierCurveTo(x0 + amp, y0 + dy * 0.3, x3 + amp, y3 - dy * 0.3, x3, y3); g.stroke();
+        }
+      }
+      g.setLineDash([]);
+      for (const [cor, larg, sombra] of [['rgba(0,20,8,0.55)', 3.2, 0], [P.novo, modo === 'mudancas' ? 1.8 : 1.3, modo === 'mudancas' ? 10 : 6]]) {
+        g.strokeStyle = cor; g.lineWidth = Math.max(0.9, larg * s);
+        g.shadowColor = P.novo; g.shadowBlur = sombra;
+        for (const e of novasE) { g.globalAlpha = foco && !foco.ar[e] ? 0.25 : modo && modo !== 'mudancas' ? 0.2 : 1; curva(e * F * 8); }
+      }
+      g.shadowBlur = 0;
+      for (let i = 0; i < N; i++) {
+        if (!fantasma[i] && !noNovo[i]) continue;
+        g.globalAlpha = foco ? (i === sel || foco.desc.has(i) || outR[sel].includes(i) || innR[sel].includes(i) ? 1 : 0.3) : modo && modo !== 'mudancas' ? 0.2 : 1;
+        g.beginPath(); g.arc(PX[i], PY[i], 3.2 * k, 0, 6.2832);
+        if (noNovo[i]) { g.fillStyle = P.novo; g.shadowColor = P.novo; g.shadowBlur = 8; g.fill(); g.shadowBlur = 0; }
+        else { g.fillStyle = '#000'; g.fill(); g.strokeStyle = 'rgba(214,204,228,0.8)'; g.lineWidth = 1.2; g.stroke(); }
+      }
+      g.globalAlpha = 1;
     }
 
     // 4) tronco em raio
@@ -530,12 +621,15 @@ G.montar = function (D) {
     const max = Math.min(limite || 99, Math.max(6, Math.min(26, Math.floor(H / (gap * 1.15)))));
     let lista;
     if (foco) {
-      const viz = [...out[sel], ...inn[sel]].sort((a, b) => grau(b) - grau(a));
+      const viz = [...out[sel], ...inn[sel], ...outR[sel], ...innR[sel]].sort((a, b) => grau(b) - grau(a));
       lista = [sel, ...viz.filter((v, k) => viz.indexOf(v) === k && v !== sel)].slice(0, max);
     } else if (modo === 'ciclos') {
       lista = [...grupoDe.keys()].sort((a, b) => grau(b) - grau(a)).slice(0, max);
     } else if (modo === 'regras') {
       lista = [...nosViol].sort((a, b) => grau(b) - grau(a)).slice(0, max);
+    } else if (modo === 'mudancas') {
+      const peso = i => (fantasma[i] || noNovo[i] ? 1000 : 0) + outR[i].length + innR[i].length + grau(i);
+      lista = [...mudados].sort((a, b) => peso(b) - peso(a)).slice(0, max);
     } else {
       const fixos = [...new Set([raiz, tronco[tronco.length - 1]])];
       const resto = [...Array(N).keys()].filter(i => !fixos.includes(i)).sort((a, b) => grau(b) - grau(a));
@@ -557,15 +651,19 @@ G.montar = function (D) {
       let lim = H - fs;
       for (let k = ls.length - 1; k >= 0; k--) { if (ls[k].ly > lim) ls[k].ly = lim; lim = ls[k].ly - gap; }
       for (const r of ls) {
+        const marca = fantasma[r.i] ? ' (apagado)' : noNovo[r.i] && modo === 'mudancas' ? ' (novo)' : '';
         let t = D.nos[r.i].n;
-        if (t.length > maxc) t = t.slice(0, maxc - 1) + '…';
+        if (t.length + marca.length > maxc) t = t.slice(0, Math.max(4, maxc - marca.length - 1)) + '…';
+        t += marca;
         const tw = g.measureText(t).width, tx = lado ? W - mg - tw : mg, lx = lado ? tx - 5 : tx + tw + 5;
         g.strokeStyle = 'rgba(225,215,240,0.32)'; g.lineWidth = 0.6;
         g.beginPath(); g.moveTo(lx, r.ly); g.lineTo(PX[r.i], PY[r.i]); g.stroke();
         g.fillStyle = 'rgba(255,255,255,0.85)';
         g.beginPath(); g.arc(PX[r.i], PY[r.i], 1.6, 0, 6.2832); g.fill();
         g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,0.85)'; g.strokeText(t, tx, r.ly);
-        g.fillStyle = r.i === sel ? P.rotuloSel : modo === 'ciclos' ? P.cicloClaro : modo === 'regras' ? P.regraClaro : '#efe8f6'; g.fillText(t, tx, r.ly);
+        g.fillStyle = r.i === sel ? P.rotuloSel : fantasma[r.i] ? 'rgba(214,204,228,0.7)' : modo === 'ciclos' ? P.cicloClaro
+          : modo === 'regras' ? P.regraClaro : modo === 'mudancas' && noNovo[r.i] ? P.novoClaro : '#efe8f6';
+        g.fillText(t, tx, r.ly);
         rotulos.push({ i: r.i, x0: tx - 8, x1: tx + tw + 8, y0: r.ly - gap / 2, y1: r.ly + gap / 2 });
       }
     });
@@ -721,7 +819,20 @@ G.montar = function (D) {
       a.target = '_blank'; a.rel = 'noopener'; a.textContent = no.c + ' ↗';
       cam.appendChild(a);
     } else cam.textContent = no.c;
-    $('fNum').textContent = 'importa ' + out[i].length + ' direto (' + rx.puxa[i] + ' no total) · importado por ' + inn[i].length + ' direto (' + rx.afeta[i] + ' no total)';
+    $('fNum').textContent = fantasma[i] ? 'Arquivo apagado: só existe em ' + (DF.base || 'base') + '.'
+      : 'importa ' + out[i].length + ' direto (' + rx.puxa[i] + ' no total) · importado por ' + inn[i].length + ' direto (' + rx.afeta[i] + ' no total)';
+    const fd = $('fDif');
+    if (fd) {
+      const partes = [];
+      if (noNovo[i]) partes.push('<b>Arquivo novo:</b> não existe em ' + esc(DF.base || 'base') + '.');
+      const lista = (ids, txt) => { if (ids.length) partes.push(txt + ' ' + ids.map(nomeBtn).join(' ')); };
+      lista(novasE.filter(e => A[e][0] === i).map(e => A[e][1]), '<span class="mais">+</span> passou a importar');
+      lista(RM.filter(r => r[0] === i).map(r => r[1]), '<span class="menos">−</span> deixou de importar');
+      lista(novasE.filter(e => A[e][1] === i).map(e => A[e][0]), '<span class="mais">+</span> passou a ser importado por');
+      lista(RM.filter(r => r[1] === i).map(r => r[0]), '<span class="menos">−</span> deixou de ser importado por');
+      fd.hidden = !DF || !partes.length;
+      fd.innerHTML = partes.join('<br>');
+    }
     const fr = $('fRegra');
     if (fr) {
       const vs = rg ? rg.violacoes.filter(v => A[v.e][0] === i || A[v.e][1] === i) : [];
@@ -778,12 +889,12 @@ G.montar = function (D) {
   });
   function definirModo(m) {
     modo = m;
-    for (const [id, nome, texto] of [['btnCiclos', 'ciclos', 'Destacar ciclos'], ['btnRegras', 'regras', 'Destacar violações']]) {
+    for (const [id, nome, texto] of [['btnCiclos', 'ciclos', 'Destacar ciclos'], ['btnRegras', 'regras', 'Destacar violações'], ['btnMudancas', 'mudancas', 'Destacar mudanças']]) {
       const b = $(id);
       if (b) { b.setAttribute('aria-pressed', String(modo === nome)); b.textContent = modo === nome ? 'Mostrar tudo' : texto; }
     }
   }
-  for (const [sec, nome, botao] of [[secC, 'ciclos', '#btnCiclos'], [secG, 'regras', '#btnRegras']]) {
+  for (const [sec, nome, botao] of [[secC, 'ciclos', '#btnCiclos'], [secG, 'regras', '#btnRegras'], [secM, 'mudancas', '#btnMudancas']]) {
     if (!sec) continue;
     on(sec, 'click', ev => {
       const b = ev.target.closest('.chip');

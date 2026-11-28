@@ -130,3 +130,32 @@ test('linguagem: ignora pastas de dependências, gerados e testes', () => {
   assert.equal(G.linguagem('src/AppTest.kt', false), 'jvm');
   assert.equal(G.linguagem('README.md', false), null);
 });
+
+test('comparação de versões: imports novos, removidos e arquivos apagados', () => {
+  const D = (arquivos, arestas) => ({ nos: arquivos.map(c => ({ n: c.split('/').pop().split('.')[0], c, l: 'python' })), arestas });
+  // antes: a → b → c, d → b;  depois: a → b, a → e (novo), d apagado, c ficou solto
+  const antes = D(['a.py', 'b.py', 'c.py', 'd.py'], [[0, 1], [1, 2], [3, 1]]);
+  const depois = D(['a.py', 'b.py', 'e.py'], [[0, 1], [0, 2]]);
+  const r = G.diferenca(antes, depois, { base: 'main', alvo: 'PR #1',
+    arquivosAntes: ['a.py', 'b.py', 'c.py', 'd.py'], arquivosDepois: ['a.py', 'b.py', 'c.py', 'e.py'] });
+  const c = i => r.nos[i].c;
+  assert.deepEqual(r.arestas.map(([a, b]) => c(a) + '>' + c(b)), ['a.py>b.py', 'a.py>e.py']);
+  assert.deepEqual(r.dif.novas.map(([a, b]) => c(a) + '>' + c(b)), ['a.py>e.py']);
+  assert.deepEqual(r.dif.removidas.map(([a, b]) => c(a) + '>' + c(b)).sort(), ['b.py>c.py', 'd.py>b.py']);
+  assert.deepEqual(r.dif.nosNovos.map(c), ['e.py']);
+  assert.deepEqual(r.dif.nosRemovidos.map(c), ['d.py']);   // c.py ainda existe: só perdeu os imports
+  assert.equal(r.dif.base, 'main');
+  // projeto grande: o corte guarda primeiro o que mudou
+  const corte = G.diferenca(antes, depois, { maxNos: 3, arquivosAntes: ['a.py', 'b.py', 'c.py', 'd.py'], arquivosDepois: ['a.py', 'b.py', 'c.py', 'e.py'] });
+  assert.equal(corte.nos.length, 3);
+  assert.equal(corte.dif.nNovas, 1);
+  assert.ok(corte.dif.removidas.every(([a, b]) => a < 3 && b < 3));
+});
+
+test('comparação: o analisador aceita uma versão vazia', () => {
+  const vazio = G.analisar([], { titulo: 'x', raiz: '', existe: () => false });
+  const depois = analisar('python');
+  const r = G.diferenca(vazio, depois, { arquivosAntes: [] });
+  assert.equal(r.dif.novas.length, depois.arestas.length);
+  assert.equal(r.dif.nosNovos.length, depois.nos.length);
+});

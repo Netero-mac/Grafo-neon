@@ -1,6 +1,7 @@
 """Testes do pacote grafo_neon (linha de comando). Rode com: python -m unittest discover -s testes -v"""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -206,7 +207,16 @@ class TestComparar(unittest.TestCase):
         self.assertIn("[ver o grafo completo](https://x/1)", texto_md)
         self.assertIn("**Possível código morto:** 1 arquivo ficou sem ninguém que o importe", texto_md)
         self.assertIn("- `app/novo.py`", texto_md)
-        self.assertIn("GrafoNeon.montar(", html.read_text(encoding="utf-8"))
+        pagina = html.read_text(encoding="utf-8")
+        self.assertIn("GrafoNeon.montar(", pagina)
+        # a página desenha a comparação: o import novo e o removido, com o arquivo novo marcado
+        dados = json.loads(re.search(r"GrafoNeon\.montar\((\{.*?\})\);", pagina, re.S).group(1))
+        c = lambda i: dados["nos"][i]["c"]  # noqa: E731
+        self.assertEqual(sorted(f"{c(a)}>{c(b)}" for a, b in dados["dif"]["novas"]), ["app/json.py>app/util.py", "app/novo.py>app/modelos.py"])
+        self.assertEqual([f"{c(a)}>{c(b)}" for a, b in dados["dif"]["removidas"]], ["scripts/rodar.py>scripts/util_local.py"])
+        self.assertEqual([c(i) for i in dados["dif"]["nosNovos"]], ["app/novo.py"])
+        self.assertEqual(dados["dif"]["nosRemovidos"], [])
+        self.assertEqual((dados["dif"]["base"], dados["dif"]["alvo"]), ("main", "versão atual"))
 
 
 class TestVerificar(unittest.TestCase):

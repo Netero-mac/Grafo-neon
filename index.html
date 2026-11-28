@@ -16,7 +16,7 @@
 <body>
 <header class="topo">
   <h1 class="marca"><svg class="raio" viewBox="0 0 16 24" aria-hidden="true"><path d="M10 0 1 13.5h6L5 24l10-14.5H9L12 0z"/></svg>Grafo <span>neon</span></h1>
-  <p class="sub">Cole o link de um repositório do GitHub e veja os imports entre os arquivos virarem um raio.</p>
+  <p class="sub">Cole o link de um repositório do GitHub e veja os imports entre os arquivos virarem um raio. Com o link de um pull request, você vê o que ele muda.</p>
   <form id="formRepo" autocomplete="off">
     <input id="link" placeholder="github.com/dono/repo" inputmode="url" autocapitalize="off" spellcheck="false" aria-label="Link do repositório no GitHub">
     <button type="submit" id="ir" class="forte"><svg class="raio" viewBox="0 0 16 24" aria-hidden="true"><path d="M10 0 1 13.5h6L5 24l10-14.5H9L12 0z"/></svg>Desenhar</button>
@@ -79,6 +79,7 @@
       <h3 id="fNome"></h3>
       <p class="cam" id="fCam"></p>
       <p class="num" id="fNum"></p>
+      <p class="fdif" id="fDif" hidden></p>
       <p class="fregra" id="fRegra" hidden></p>
       <p class="fciclo" id="fCiclo" hidden></p>
       <p class="fmorto" id="fMorto" hidden>Ninguém importa este arquivo e ele não parece ponto de entrada: pode ser código morto.</p>
@@ -86,8 +87,14 @@
       <h4>É importado por</h4><div class="chips" id="fUsos"></div>
       <h4 id="fAfetaTit">Se mudar, pode afetar</h4><div class="chips" id="fAfeta"></div>
     </div>
-    <p class="leg">Cada fio é um import entre dois arquivos do projeto: quem importa fica acima, o que é importado fica abaixo. O raio branco é a maior cadeia de dependências. Fios <span class="nome-cor-ciclo">vermelhos</span> são imports circulares.<span id="legRegras" hidden> Fios tracejados quebram as regras de arquitetura.</span></p>
+    <p class="leg">Cada fio é um import entre dois arquivos do projeto: quem importa fica acima, o que é importado fica abaixo. O raio branco é a maior cadeia de dependências. Fios <span class="nome-cor-ciclo">vermelhos</span> são imports circulares.<span id="legRegras" hidden> Fios tracejados quebram as regras de arquitetura.</span><span id="legDif" hidden> Na comparação, fios <span class="nome-novo">verdes</span> são imports novos e fios pontilhados cinza, imports removidos.</span></p>
     <p class="cadeia" id="cadeia"></p>
+    <section class="mudancas" id="mudancas" aria-labelledby="mudancasTitulo" hidden>
+      <h3 id="mudancasTitulo">O que mudou</h3>
+      <p id="mudancasResumo"></p>
+      <ul id="mudancasLista"></ul>
+      <button type="button" id="btnMudancas" aria-pressed="false" hidden>Destacar mudanças</button>
+    </section>
     <section class="ciclos" id="ciclos" aria-labelledby="ciclosTitulo">
       <h3 id="ciclosTitulo">Imports circulares</h3>
       <p id="ciclosResumo"></p>

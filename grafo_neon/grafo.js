@@ -187,4 +187,54 @@ G.regras = function (config, caminhos, arestas) {
   for (const k of camadaDe) if (k >= 0) porCamada[c.camadas[k][0]] = (porCamada[c.camadas[k][0]] || 0) + 1;
   return { camadas: c.camadas.map(x => x[0]), camadaDe, violacoes, erros: c.erros, porCamada, ciclosProibidos: c.ciclosProibidos };
 };
+/**
+ * Junta duas versões do mesmo projeto num desenho só (comparação de ramos, commits ou pull request).
+ * antes/depois: saídas do analisador ({ nos:[{n,c,l}], arestas }), de preferência sem corte.
+ * opcoes: { base, alvo, arquivosAntes, arquivosDepois (caminhos de código de cada versão), maxNos }.
+ * Retorna o `depois` com os arquivos das ligações removidas e D.dif para o desenho.
+ */
+G.diferenca = function (antes, depois, opcoes = {}) {
+  const maxNos = opcoes.maxNos || 600;
+  const chave = (D, e) => D.nos[e[0]].c + '\n' + D.nos[e[1]].c;
+  const ka = new Set(antes.arestas.map(e => chave(antes, e))), kd = new Set(depois.arestas.map(e => chave(depois, e)));
+  const temAntes = opcoes.arquivosAntes ? new Set(opcoes.arquivosAntes) : new Set(antes.nos.map(n => n.c));
+  const temDepois = opcoes.arquivosDepois ? new Set(opcoes.arquivosDepois) : new Set(depois.nos.map(n => n.c));
+  // nós: os da versão nova + os que só aparecem nas ligações removidas
+  const nos = depois.nos.map(n => ({ ...n })), idx = new Map(nos.map((n, i) => [n.c, i])), nomes = new Set(nos.map(n => n.n));
+  const no = n => {
+    if (!idx.has(n.c)) { const nome = nomes.has(n.n) ? n.c : n.n; idx.set(n.c, nos.length); nos.push({ ...n, n: nome }); nomes.add(nome); }
+    return idx.get(n.c);
+  };
+  const removidas = antes.arestas.filter(e => !kd.has(chave(antes, e)))
+    .map(e => [no(antes.nos[e[0]]), no(antes.nos[e[1]])]);
+  const novas = depois.arestas.filter(e => !ka.has(chave(depois, e))).map(e => [e[0], e[1]]);
+  let arestas = depois.arestas.slice();
+  const mudou = new Uint8Array(nos.length);
+  for (const [a, b] of novas.concat(removidas)) { mudou[a] = 1; mudou[b] = 1; }
+  nos.forEach((n, i) => { if (!temAntes.has(n.c) || !temDepois.has(n.c)) mudou[i] = 1; });
+  let manter = null;
+  if (nos.length > maxNos) {   // projeto grande: ficam os arquivos que mudaram e os mais ligados
+    const grau = new Int32Array(nos.length);
+    for (const [a, b] of arestas) { grau[a]++; grau[b]++; }
+    manter = [...nos.keys()].sort((a, b) => mudou[b] - mudou[a] || grau[b] - grau[a] || a - b).slice(0, maxNos).sort((a, b) => a - b);
+  }
+  let mapa = null, nosF = nos;
+  if (manter) {
+    mapa = new Map(manter.map((v, j) => [v, j]));
+    nosF = manter.map(i => nos[i]);
+  }
+  const m = e => (mapa ? (mapa.has(e[0]) && mapa.has(e[1]) ? [mapa.get(e[0]), mapa.get(e[1])].concat(e.slice(2)) : null) : e);
+  arestas = arestas.map(m).filter(Boolean);
+  const dif = {
+    base: opcoes.base || 'base', alvo: opcoes.alvo || 'versão nova',
+    novas: novas.map(m).filter(Boolean), removidas: removidas.map(m).filter(Boolean),
+    nosNovos: [], nosRemovidos: [], nNovas: novas.length, nRemovidas: removidas.length,
+  };
+  nosF.forEach((n, i) => {
+    if (!temAntes.has(n.c)) dif.nosNovos.push(i);
+    if (!temDepois.has(n.c)) dif.nosRemovidos.push(i);
+  });
+  return { ...depois, nos: nosF, arestas, dif };
+};
+
 })(typeof window !== 'undefined' ? window : globalThis);

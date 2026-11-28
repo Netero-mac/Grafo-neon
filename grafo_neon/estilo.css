@@ -19,6 +19,9 @@
   --r2:color-mix(in srgb,var(--regra) 35%,transparent);
   --a1:color-mix(in srgb,var(--alerta) 12%,transparent);
   --a2:color-mix(in srgb,var(--alerta) 35%,transparent);
+  --novo:#3dff8f;
+  --v1:color-mix(in srgb,var(--novo) 12%,transparent);
+  --v2:color-mix(in srgb,var(--novo) 35%,transparent);
   --neon:"Tilt Neon","JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
   --raio:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 24'%3E%3Cpath d='M10 0 1 13.5h6L5 24l10-14.5H9L12 0z'/%3E%3C/svg%3E");
 }
@@ -162,6 +165,34 @@ button:disabled{opacity:.55;cursor:progress}
 .fregra b{color:#fff}
 #btnRegras{border-color:color-mix(in srgb,var(--regra) 45%,#2a1f36);box-shadow:0 0 10px var(--r1),inset 0 0 10px var(--r1)}
 #btnRegras:hover,#btnRegras[aria-pressed=true]{border-color:var(--regra);background:color-mix(in srgb,var(--regra) 14%,#000);box-shadow:0 0 18px var(--r2),inset 0 0 12px var(--r2);text-shadow:0 0 8px var(--r2)}
+
+/* comparação de versões: vidro com a luz verde dos imports novos */
+.mudancas{margin:0 0 22px;padding:16px 18px;border:1px solid transparent;border-radius:16px;
+  background:linear-gradient(#030a06,#030a06) padding-box,
+             linear-gradient(140deg,color-mix(in srgb,var(--novo) 70%,transparent),var(--v1) 34%,transparent 60%,var(--v2)) border-box;
+  box-shadow:0 0 30px var(--v1),inset 0 0 34px color-mix(in srgb,var(--novo) 5%,transparent)}
+.mudancas h3{display:flex;align-items:center;gap:.45em;margin:0 0 8px;font:400 21px/1.2 var(--neon);letter-spacing:.02em;
+  color:color-mix(in srgb,var(--novo) 40%,#fff);text-shadow:0 0 8px var(--novo),0 0 22px var(--v2)}
+.mudancas h3::before{content:"";width:.6em;height:.9em;flex:none;background:currentColor;
+  -webkit-mask:var(--raio) center/contain no-repeat;mask:var(--raio) center/contain no-repeat}
+.mudancas p{margin:0 0 8px;font-size:14px;color:#d8eadf;max-width:70ch}
+.mudancas p b{color:#fff}
+.mudancas .alerta{color:color-mix(in srgb,var(--alerta) 45%,#fff)}
+.mudancas ul{margin:0 0 10px;padding-left:1.1em;font-size:13px;color:var(--dim)}
+.mudancas li{margin:6px 0;line-height:2}
+.mudancas li.nova .chip{border-color:color-mix(in srgb,var(--novo) 50%,#1f3626);box-shadow:inset 0 0 8px var(--v1)}
+.mudancas li.nova .chip:hover{border-color:var(--novo);box-shadow:0 0 12px var(--v2),inset 0 0 8px var(--v2);text-shadow:0 0 8px var(--v2)}
+.mudancas li.removida .chip{border-style:dotted;opacity:.75}
+.mudancas li.em-ciclo .seta-dif{color:var(--alerta);text-shadow:0 0 6px var(--alerta)}
+.seta-dif{color:var(--novo);text-shadow:0 0 6px var(--novo)}
+.removida .seta-dif{color:var(--dim);text-shadow:none}
+.nome-novo{color:var(--novo);text-shadow:0 0 6px var(--v2)}
+.fdif{margin:0 0 12px;font-size:13px;color:#d8eadf;line-height:2}
+.fdif b{color:var(--novo)}
+.fdif .mais{color:var(--novo);font-weight:600}
+.fdif .menos{color:var(--dim);font-weight:600}
+#btnMudancas{border-color:color-mix(in srgb,var(--novo) 45%,#1f3626);box-shadow:0 0 10px var(--v1),inset 0 0 10px var(--v1)}
+#btnMudancas:hover,#btnMudancas[aria-pressed=true]{border-color:var(--novo);background:color-mix(in srgb,var(--novo) 12%,#000);box-shadow:0 0 18px var(--v2),inset 0 0 12px var(--v2);text-shadow:0 0 8px var(--v2)}
 
 /* raio-X */
 .raiox{margin:0 0 22px;padding:16px 18px}

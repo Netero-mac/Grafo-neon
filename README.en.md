@@ -23,10 +23,22 @@ Paste any of these formats and press **Desenhar** (Draw):
 | owner/repository | `pallets/flask` |
 | repository link | `https://github.com/psf/requests` |
 | link to a branch or folder | `https://github.com/pytest-dev/pytest/tree/main/src` |
+| pull request link | `https://github.com/pallets/flask/pull/5500` |
+| comparison link | `https://github.com/owner/repo/compare/main...my-branch` |
 
 After drawing, the page address becomes a shareable link, for example `…/Grafo-neon/?repo=pallets/flask`.
 
 Tests are left out by default. Uncheck **Ignorar testes** (Ignore tests) to include them.
+
+**Compare versions:** with a pull request or comparison link, the site reads both versions and draws the new one with what changed:
+
+- new imports in **green**;
+- removed imports as grey **dotted** strands;
+- deleted files as "ghosts" where they used to be, and new files with a green dot.
+
+The **O que mudou** (what changed) panel lists the changes and warns when a new import joins a cycle. **Destacar mudanças** (highlight changes) dims the rest of the drawing. Each file's card shows what it started and stopped importing.
+
+As on GitHub, the comparison starts from the common ancestor of both branches: whatever changed on the base branch afterwards doesn't show up as a change of the PR. Files that are the same in both versions are downloaded only once. Comparing uses 3 or 4 GitHub API requests.
 
 **Private repository:** open **Repositório privado? Use um token** (private repository? use a token) and paste a read-only *fine-grained* token. To create one, go to [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens/new), pick the repositories and grant **Contents: Read-only**. The token stays in your browser only (for the session, or saved if you check **Lembrar**, remember) and is sent only to `api.github.com`. It also raises the limit to 5,000 requests per hour.
 
@@ -66,7 +78,7 @@ On every pull request, Grafo neon comments on what the change does to the depend
 - files that no longer have anyone importing them (possible dead code);
 - a map of the change, which GitHub draws inside the comment.
 
-There is a single comment, updated on every push. The full graph is kept in the job's artifacts. With `falhar-com-ciclo-novo` (fail on new cycle), the PR doesn't pass if it creates a cycle.
+There is a single comment, updated on every push. The full graph is kept in the job's artifacts, with the change drawn (green: new, dotted: removed). With `falhar-com-ciclo-novo` (fail on new cycle), the PR doesn't pass if it creates a cycle.
 
 To use it in any repository, create `.github/workflows/grafo-neon.yml`:
 
@@ -101,6 +113,7 @@ The same report is available in the terminal, comparing the current folder with 
 
 ```bash
 grafo-neon comparar --base origin/main --markdown report.md --falhar-com-ciclo-novo
+grafo-neon comparar --base origin/main --html change.html    # the drawing with the change, to open in a browser
 ```
 
 ## Architecture rules

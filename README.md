@@ -23,10 +23,22 @@ Cole qualquer um destes formatos e toque em **Desenhar**:
 | dono/repositório | `pallets/flask` |
 | link do repositório | `https://github.com/psf/requests` |
 | link de um ramo ou pasta | `https://github.com/pytest-dev/pytest/tree/main/src` |
+| link de um pull request | `https://github.com/pallets/flask/pull/5500` |
+| link de uma comparação | `https://github.com/dono/repo/compare/main...meu-ramo` |
 
 Depois de desenhar, o endereço da página vira um link que você pode compartilhar, por exemplo `…/Grafo-neon/?repo=pallets/flask`.
 
 Os testes ficam de fora por padrão. Desmarque **Ignorar testes** para incluí-los.
+
+**Comparar versões:** com o link de um pull request ou de uma comparação, o site lê as duas versões e desenha a nova com o que mudou:
+
+- imports novos em **verde**;
+- imports removidos como fios **pontilhados** cinza;
+- arquivos apagados como "fantasmas", no lugar onde estavam, e arquivos novos com um ponto verde.
+
+O painel **O que mudou** lista as mudanças e avisa quando um import novo entra num ciclo. **Destacar mudanças** apaga o resto do desenho. Na ficha de cada arquivo aparece o que ele passou a importar e o que deixou de importar.
+
+Como no GitHub, a comparação parte do ancestral comum dos dois ramos: o que mudou no ramo base depois não aparece como mudança do PR. Arquivos iguais nas duas versões são baixados uma vez só. Comparar gasta 3 ou 4 consultas da API do GitHub.
 
 **Repositório privado:** abra **Repositório privado? Use um token** e cole um token *fine-grained* só de leitura. Para criar, em [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens/new) escolha os repositórios e dê **Contents: Read-only**. O token fica só no seu navegador (na sessão, ou guardado se você marcar **Lembrar**) e vai apenas para `api.github.com`. Com ele, o limite também sobe para 5.000 consultas por hora.
 
@@ -66,7 +78,7 @@ A cada pull request, o Grafo neon comenta o que a mudança faz nas dependências
 - arquivos que ficaram sem ninguém que os importe (possível código morto);
 - um mapa da mudança, que o GitHub desenha dentro do comentário.
 
-O comentário é um só e é atualizado a cada push. O grafo completo fica nos artefatos do job. Com `falhar-com-ciclo-novo`, o PR não passa se criar um ciclo.
+O comentário é um só e é atualizado a cada push. O grafo completo fica nos artefatos do job, com a mudança desenhada (verde: novo, pontilhado: removido). Com `falhar-com-ciclo-novo`, o PR não passa se criar um ciclo.
 
 Para usar em qualquer repositório, crie `.github/workflows/grafo-neon.yml`:
 
@@ -101,6 +113,7 @@ O mesmo relatório sai no terminal, comparando a pasta atual com outra versão d
 
 ```bash
 grafo-neon comparar --base origin/main --markdown relatorio.md --falhar-com-ciclo-novo
+grafo-neon comparar --base origin/main --html mudanca.html   # o desenho com a mudança, para abrir no navegador
 ```
 
 ## Regras de arquitetura
