@@ -1,0 +1,12 @@
+{
+  "camadas": {
+    "rotas": ["routes/**"],
+    "controllers": ["app/Http/Controllers/**"],
+    "services": ["app/Services/**"],
+    "models": ["app/Models/**"]
+  },
+  "ordem": ["rotas", "controllers", "services", "models"],
+  "regras": [
+    {"de": "controllers", "nao_pode_importar": ["models"]}
+  ]
+}

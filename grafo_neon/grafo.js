@@ -97,4 +97,80 @@ G.raioX = function (N, arestas) {
   for (let i = 0; i < N; i++) afeta[i] = alcance(volta, i);
   return { puxa, afeta };
 };
+/* ------------------------------------------------------------ regras de arquitetura
+   As mesmas do grafo_neon/regras.py: camadas por padrão de caminho, "ordem" de cima para baixo,
+   regras "nao_pode_importar" / "so_pode_importar". Veja o README para o formato do grafo-neon.json. */
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\\/-]/g, '\\$&');
+G.globParaRegex = function (padrao) {
+  let p = String(padrao).trim();
+  if (p.startsWith('./')) p = p.slice(2);
+  if (p.endsWith('/')) p += '**';
+  if (!/[*?]/.test(p)) return new RegExp('^' + escRe(p) + '(?:/.*)?$');   // arquivo ou pasta exatos
+  let r = '';
+  for (let i = 0; i < p.length;) {
+    if (p.startsWith('**/', i)) { r += '(?:.*/)?'; i += 3; }
+    else if (p.startsWith('**', i)) { r += '.*'; i += 2; }
+    else if (p[i] === '*') { r += '[^/]*'; i++; }
+    else if (p[i] === '?') { r += '[^/]'; i++; }
+    else { r += escRe(p[i]); i++; }
+  }
+  return new RegExp('^' + r + '$');
+};
+
+G.compilarRegras = function (config) {
+  const erros = [], camadas = [];
+  let brutas = config.camadas || {};
+  if (typeof brutas !== 'object' || Array.isArray(brutas)) { erros.push('"camadas" precisa ser um objeto: {"nome": ["padrão", ...]}'); brutas = {}; }
+  for (const [nome, v] of Object.entries(brutas)) {
+    const pads = typeof v === 'string' ? [v] : v;
+    if (!Array.isArray(pads) || !pads.every(x => typeof x === 'string')) { erros.push('camada "' + nome + '": use uma lista de padrões de caminho'); continue; }
+    camadas.push([nome, pads.map(G.globParaRegex)]);
+  }
+  const nomes = new Set(camadas.map(c => c[0]));
+  let ordem = config.ordem || [];
+  if (!Array.isArray(ordem)) { erros.push('"ordem" precisa ser uma lista de camadas, de cima para baixo'); ordem = []; }
+  for (const n of ordem) if (!nomes.has(n)) erros.push('"ordem" cita a camada "' + n + '", que não existe');
+  ordem = ordem.filter(n => nomes.has(n));
+  const regras = [];
+  let brutasR = config.regras || [];
+  if (!Array.isArray(brutasR)) { erros.push('"regras" precisa ser uma lista'); brutasR = []; }
+  brutasR.forEach((r, k) => {
+    if (!r || typeof r !== 'object' || !nomes.has(r.de)) { erros.push('regra ' + (k + 1) + ': "de" precisa ser uma camada existente'); return; }
+    const regra = { de: r.de };
+    for (const chave of ['nao_pode_importar', 'so_pode_importar']) {
+      if (!(chave in r)) continue;
+      const lista = Array.isArray(r[chave]) ? r[chave] : [r[chave]];
+      for (const n of lista) if (!nomes.has(n)) erros.push('regra ' + (k + 1) + ': a camada "' + n + '" não existe');
+      regra[chave] = lista.filter(n => nomes.has(n));
+    }
+    if (Object.keys(regra).length === 1) { erros.push('regra ' + (k + 1) + ': use "nao_pode_importar" ou "so_pode_importar"'); return; }
+    regras.push(regra);
+  });
+  return { camadas, ordem, regras, erros, ignorarLeves: !!config.ignorar_leves, ciclosProibidos: config.ciclos === 'proibidos' };
+};
+
+/** caminhos: relativos à pasta do projeto; arestas [a, b, leve?]. violacoes traz o índice da aresta (e). */
+G.regras = function (config, caminhos, arestas) {
+  const c = G.compilarRegras(config);
+  const camadaDe = caminhos.map(x => { for (let k = 0; k < c.camadas.length; k++) if (c.camadas[k][1].some(rx => rx.test(x))) return k; return -1; });
+  const nome = k => (k < 0 ? null : c.camadas[k][0]);
+  const pos = new Map(c.ordem.map((n, k) => [n, k]));
+  const violacoes = [];
+  arestas.forEach(([a, b, leve], e) => {
+    if (leve && c.ignorarLeves) return;
+    const la = nome(camadaDe[a]), lb = nome(camadaDe[b]);
+    if (la === null || lb === null || la === lb) return;
+    let motivo = null;
+    for (const r of c.regras) {
+      if (r.de !== la) continue;
+      if ((r.nao_pode_importar || []).includes(lb) || (r.so_pode_importar && !r.so_pode_importar.includes(lb))) { motivo = la + ' não pode importar ' + lb; break; }
+    }
+    if (motivo === null && pos.has(la) && pos.has(lb) && pos.get(lb) < pos.get(la)) motivo = la + ' não pode importar ' + lb + ' (ordem das camadas)';
+    if (motivo) violacoes.push({ e, de: caminhos[a], para: caminhos[b], regra: motivo });
+  });
+  violacoes.sort((x, y) => (x.de < y.de ? -1 : x.de > y.de ? 1 : x.para < y.para ? -1 : x.para > y.para ? 1 : 0));
+  const porCamada = {};
+  for (const k of camadaDe) if (k >= 0) porCamada[c.camadas[k][0]] = (porCamada[c.camadas[k][0]] || 0) + 1;
+  return { camadas: c.camadas.map(x => x[0]), camadaDe, violacoes, erros: c.erros, porCamada, ciclosProibidos: c.ciclosProibidos };
+};
 })(typeof window !== 'undefined' ? window : globalThis);

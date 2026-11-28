@@ -135,12 +135,21 @@ async function desenhar(ref) {
     // go.mod, pubspec.yaml e Cargo.toml dizem o nome do módulo/pacote/crate (Go, Dart, Rust)
     const configs = lista.arquivos.filter(a => G.ehConfig(a.caminho) && a.tamanho <= 200000 &&
       !/(^|\/)(node_modules|vendor|target|build|\.dart_tool)\//.test(a.caminho)).slice(0, 60);
+    // regras de arquitetura: grafo-neon.json na pasta analisada (ou na raiz do repositório)
+    const nomesRegras = ['grafo-neon.json', '.grafo-neon.json'];
+    const arqRegras = [raiz, ''].flatMap(d => nomesRegras.map(n => (d ? d + '/' + n : n))).find(c => todos.has(c));
+    if (arqRegras) configs.push({ caminho: arqRegras, tamanho: 0 });
     const { arquivos, falhas } = await baixar(ref, lista.ramo, codigo.concat(configs), (k, n) => { barra(k / n); status('Baixando arquivos… ' + k + ' de ' + n); });
     if (falhas) avisos.push(falhas + ' arquivo(s) não baixaram');
     status('Ligando os imports…');
     await new Promise(r => setTimeout(r, 0));
     const titulo = ref.dono + '/' + ref.repo + (raiz ? '/' + raiz : '');
     const D = G.analisar(arquivos, { titulo, raiz, existe: c => todos.has(c), maxNos: 600 });
+    D.raiz = raiz;
+    if (arqRegras) {
+      const bruto = arquivos.find(a => a.caminho === arqRegras);
+      try { if (bruto) D.config = JSON.parse(bruto.texto); } catch (e) { avisos.push('o ' + arqRegras + ' tem erro de JSON (' + e.message + ')'); }
+    }
     const site = 'https://github.com/' + ref.dono + '/' + ref.repo;
     D.url = ref.ramo || raiz ? site + '/tree/' + enc(lista.ramo) + (raiz ? '/' + enc(raiz) : '') : site;
     D.blob = site + '/blob/' + enc(lista.ramo) + '/';

@@ -14,19 +14,19 @@ const PALETAS = {
   neon: { nome: 'Neon', poeira: [120, 90, 155], tubo: [140, 92, 200], gancho: [150, 104, 212], raiz: [205, 160, 255], brilho: [175, 105, 230],
     fio: [226, 112, 255], acumulo: [255, 150, 255], pelo: [210, 165, 245], sombra: '#ff5cf4', glow: [255, 110, 245], tranca: [255, 150, 250],
     meio: [255, 215, 255], destaque: [255, 175, 255], dep: '#c9a6ff', rotuloSel: '#ff8cf7',
-    ciclo: '#ff3b5c', cicloClaro: '#ff9db0', cicloNome: 'vermelhos', css: { mag: '#ff5cf4', lav: '#a77bd6' } },
+    ciclo: '#ff3b5c', cicloClaro: '#ff9db0', cicloNome: 'vermelhos', regra: '#ffb020', regraClaro: '#ffd27a', css: { mag: '#ff5cf4', lav: '#a77bd6' } },
   ouro: { nome: 'Ouro', poeira: [125, 105, 62], tubo: [150, 110, 40], gancho: [170, 125, 45], raiz: [255, 215, 140], brilho: [200, 150, 60],
     fio: [238, 192, 96], acumulo: [255, 222, 145], pelo: [228, 192, 122], sombra: '#ffb000', glow: [255, 190, 70], tranca: [255, 210, 120],
     meio: [255, 242, 205], destaque: [255, 226, 152], dep: '#e8c88a', rotuloSel: '#ffcf5c',
-    ciclo: '#ff4040', cicloClaro: '#ff9c9c', cicloNome: 'vermelhos', css: { mag: '#ffc94d', lav: '#c9a25a' } },
+    ciclo: '#ff4040', cicloClaro: '#ff9c9c', cicloNome: 'vermelhos', regra: '#35d0ff', regraClaro: '#a5ecff', css: { mag: '#ffc94d', lav: '#c9a25a' } },
   gelo: { nome: 'Gelo', poeira: [72, 100, 140], tubo: [60, 110, 190], gancho: [70, 125, 205], raiz: [160, 220, 255], brilho: [80, 150, 230],
     fio: [110, 200, 255], acumulo: [165, 232, 255], pelo: [150, 200, 240], sombra: '#3ad1ff', glow: [90, 200, 255], tranca: [140, 220, 255],
     meio: [218, 246, 255], destaque: [172, 236, 255], dep: '#9fc3ff', rotuloSel: '#7fe3ff',
-    ciclo: '#ff4d6d', cicloClaro: '#ffa3b4', cicloNome: 'vermelhos', css: { mag: '#5ce1ff', lav: '#7aa7d6' } },
+    ciclo: '#ff4d6d', cicloClaro: '#ffa3b4', cicloNome: 'vermelhos', regra: '#ffb020', regraClaro: '#ffd27a', css: { mag: '#5ce1ff', lav: '#7aa7d6' } },
   brasa: { nome: 'Brasa', poeira: [130, 72, 50], tubo: [170, 70, 30], gancho: [185, 80, 35], raiz: [255, 180, 110], brilho: [220, 100, 40],
     fio: [255, 142, 62], acumulo: [255, 192, 122], pelo: [240, 162, 102], sombra: '#ff6a00', glow: [255, 130, 50], tranca: [255, 172, 92],
     meio: [255, 232, 192], destaque: [255, 202, 142], dep: '#ffc48a', rotuloSel: '#ffb070',
-    ciclo: '#2fd5ff', cicloClaro: '#9eeaff', cicloNome: 'azuis', css: { mag: '#ff8a3d', lav: '#d08a5a' } },
+    ciclo: '#2fd5ff', cicloClaro: '#9eeaff', cicloNome: 'azuis', regra: '#b07bff', regraClaro: '#d8c2ff', css: { mag: '#ff8a3d', lav: '#d08a5a' } },
 };
 G.paletas = PALETAS;
 const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
@@ -38,7 +38,7 @@ try {
 } catch (e) { /* sem acesso ao armazenamento */ }
 function aplicarCss(P) {
   const r = document.documentElement.style;
-  r.setProperty('--mag', P.css.mag); r.setProperty('--lav', P.css.lav); r.setProperty('--alerta', P.ciclo);
+  r.setProperty('--mag', P.css.mag); r.setProperty('--lav', P.css.lav); r.setProperty('--alerta', P.ciclo); r.setProperty('--regra', P.regra);
   document.querySelectorAll('.nome-cor-ciclo').forEach(el => { el.textContent = P.cicloNome; });
 }
 
@@ -149,7 +149,7 @@ G.montar = function (D) {
   for (let e = 0; e < E; e++) { const [a, b, leve] = A[e]; if (!leve && cic.comp[a] === cic.comp[b] && tamComp[cic.comp[a]] > 1) cicloE[e] = 1; }
   const grupoDe = new Map();
   cic.grupos.forEach(gr => { for (const i of gr.nos) grupoDe.set(i, gr); });
-  let modoCiclos = false;
+  let modo = '';   // '' | 'ciclos' | 'regras': o que fica aceso enquanto o resto apaga
   const nomeBtn = i => '<button type="button" class="chip mini" data-i="' + i + '">' + esc(D.nos[i].n) + '</button>';
   const secC = $('ciclos');
   if (secC) {
@@ -162,6 +162,34 @@ G.montar = function (D) {
       (cic.grupos.length > 6 ? '<li class="vazio">e mais ' + (cic.grupos.length - 6) + ' grupos</li>' : '');
     const bc = $('btnCiclos');
     bc.hidden = !cic.grupos.length; bc.setAttribute('aria-pressed', 'false'); bc.textContent = 'Destacar ciclos';
+  }
+
+  // regras de arquitetura (grafo-neon.json): caminhos relativos à pasta analisada
+  const relativoRaiz = c => (D.raiz && c.startsWith(D.raiz + '/') ? c.slice(D.raiz.length + 1) : c);
+  const rg = D.config && typeof D.config === 'object' ? G.regras(D.config, D.nos.map(n => relativoRaiz(n.c)), A) : null;
+  const violE = new Uint8Array(E), nosViol = new Set();
+  if (rg) for (const v of rg.violacoes) { violE[v.e] = 1; nosViol.add(A[v.e][0]); nosViol.add(A[v.e][1]); }
+  const secG = $('regrasArq');
+  if (secG) {
+    secG.hidden = !rg;
+    if ($('legRegras')) $('legRegras').hidden = !(rg && rg.violacoes.length);
+    if (rg) {
+      const nv = rg.violacoes.length;
+      $('regrasResumo').textContent = nv
+        ? nv + (nv > 1 ? ' imports quebram' : ' import quebra') + ' as regras do grafo-neon.json (fios tracejados).'
+        : 'Nenhum import quebra as regras do grafo-neon.json.';
+      $('regrasCamadas').textContent = rg.camadas.length ? 'Camadas: ' + rg.camadas.map(n => n + ' (' + (rg.porCamada[n] || 0) + ')').join(' · ') : '';
+      const porRegra = new Map();
+      for (const v of rg.violacoes) { if (!porRegra.has(v.regra)) porRegra.set(v.regra, []); porRegra.get(v.regra).push(v); }
+      $('regrasLista').innerHTML = [...porRegra].map(([regra, vs]) => '<li><b>' + esc(regra) + '</b> (' + vs.length + '): ' +
+        vs.slice(0, 5).map(v => nomeBtn(A[v.e][0]) + ' <span class="seta-regra">→</span> ' + nomeBtn(A[v.e][1])).join(' · ') +
+        (vs.length > 5 ? ' <span class="vazio">e mais ' + (vs.length - 5) + '</span>' : '') + '</li>').join('');
+      const er = $('regrasErros');
+      er.hidden = !rg.erros.length;
+      er.textContent = rg.erros.length ? 'Problemas no grafo-neon.json: ' + rg.erros.join('; ') + '.' : '';
+      const br = $('btnRegras');
+      br.hidden = !nv; br.setAttribute('aria-pressed', 'false'); br.textContent = 'Destacar violações';
+    }
   }
 
   // raio-X: quanto cada arquivo puxa e quanto depende dele
@@ -275,7 +303,7 @@ G.montar = function (D) {
     }
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     gb.clearRect(0, 0, W, H);
-    const alfa = e => (foco ? (foco.ar[e] ? 1 : 0.22) : modoCiclos ? (cicloE[e] ? 1 : 0.12) : 1);
+    const alfa = e => (foco ? (foco.ar[e] ? 1 : 0.22) : modo === 'ciclos' ? (cicloE[e] ? 1 : 0.12) : modo === 'regras' ? (violE[e] ? 1 : 0.12) : 1);
 
     // poeira de fundo
     const nb = Math.round(170 * W * H / (850 * 1100));
@@ -363,13 +391,13 @@ G.montar = function (D) {
     passada(1);
     g.strokeStyle = rgba(P.gancho, 0.34); g.lineWidth = Math.max(4, 9 * s);
     for (const gc of ganchos) {
-      g.globalAlpha = foco ? (foco.desc.has(gc[0]) ? 1 : 0.22) : modoCiclos ? 0.15 : 1;
+      g.globalAlpha = foco ? (foco.desc.has(gc[0]) ? 1 : 0.22) : modo ? 0.15 : 1;
       g.beginPath(); g.moveTo(gc[1], gc[2]); g.bezierCurveTo(gc[3], gc[4], gc[5], gc[6], gc[7], gc[8]); g.stroke();
     }
     g.globalAlpha = 1;
-    const rg = g.createRadialGradient(PX[raiz], PY[raiz], 0, PX[raiz], PY[raiz], 26 * s + 8);
-    rg.addColorStop(0, rgba(P.raiz, 0.75)); rg.addColorStop(1, rgba(P.raiz, 0));
-    g.fillStyle = rg; g.beginPath(); g.arc(PX[raiz], PY[raiz], 26 * s + 8, 0, 6.2832); g.fill();
+    const luzRaiz = g.createRadialGradient(PX[raiz], PY[raiz], 0, PX[raiz], PY[raiz], 26 * s + 8);
+    luzRaiz.addColorStop(0, rgba(P.raiz, 0.75)); luzRaiz.addColorStop(1, rgba(P.raiz, 0));
+    g.fillStyle = luzRaiz; g.beginPath(); g.arc(PX[raiz], PY[raiz], 26 * s + 8, 0, 6.2832); g.fill();
 
     // 2) brilho médio, 3) filamentos finos e um leve acúmulo de luz
     g.strokeStyle = rgba(P.brilho, 0.07); g.lineWidth = Math.max(2, 4 * s);
@@ -382,7 +410,7 @@ G.montar = function (D) {
     g.globalCompositeOperation = 'source-over';
     g.strokeStyle = rgba(P.pelo, 0.6); g.lineWidth = 0.7;
     for (const [dono, pts] of pelos) {
-      g.globalAlpha = foco ? (dono >= 0 ? (foco.desc.has(dono) ? 1 : 0.2) : (foco.ar[-1 - dono] ? 1 : 0.2)) : modoCiclos ? 0.15 : 1;
+      g.globalAlpha = foco ? (dono >= 0 ? (foco.desc.has(dono) ? 1 : 0.2) : (foco.ar[-1 - dono] ? 1 : 0.2)) : modo ? 0.15 : 1;
       linha(g, pts);
     }
     g.globalAlpha = 1;
@@ -390,12 +418,24 @@ G.montar = function (D) {
     // imports circulares em vermelho
     if (cic.grupos.length) {
       // traço escuro embaixo e vermelho por cima, sem soma de luz, para não virar rosa no meio do roxo
-      for (const [cor, larg, sombra] of [['rgba(20,0,8,0.55)', 3.2, 0], [P.ciclo, modoCiclos ? 1.8 : 1.3, modoCiclos ? 10 : 6]]) {
+      for (const [cor, larg, sombra] of [['rgba(20,0,8,0.55)', 3.2, 0], [P.ciclo, modo === 'ciclos' ? 1.8 : 1.3, modo === 'ciclos' ? 10 : 6]]) {
         g.strokeStyle = cor; g.lineWidth = Math.max(0.9, larg * s);
         g.shadowColor = P.ciclo; g.shadowBlur = sombra;
-        for (let e = 0; e < E; e++) if (cicloE[e]) { g.globalAlpha = foco && !foco.ar[e] ? 0.25 : 1; curva(e * F * 8); }
+        for (let e = 0; e < E; e++) if (cicloE[e]) { g.globalAlpha = foco && !foco.ar[e] ? 0.25 : modo === 'regras' ? 0.2 : 1; curva(e * F * 8); }
       }
       g.shadowBlur = 0; g.globalAlpha = 1;
+    }
+
+    // imports que quebram as regras de arquitetura: tracejados na cor de alerta da paleta
+    if (rg && rg.violacoes.length) {
+      const k = Math.max(s, 0.7);
+      g.setLineDash([7 * k, 5 * k]);
+      for (const [cor, larg, sombra] of [['rgba(20,10,0,0.55)', 3.2, 0], [P.regra, modo === 'regras' ? 1.9 : 1.4, modo === 'regras' ? 10 : 6]]) {
+        g.strokeStyle = cor; g.lineWidth = Math.max(0.9, larg * s);
+        g.shadowColor = P.regra; g.shadowBlur = sombra;
+        for (const v of rg.violacoes) { g.globalAlpha = foco && !foco.ar[v.e] ? 0.25 : modo === 'ciclos' ? 0.2 : 1; curva(v.e * F * 8); }
+      }
+      g.setLineDash([]); g.shadowBlur = 0; g.globalAlpha = 1;
     }
 
     // 4) tronco em raio
@@ -437,7 +477,7 @@ G.montar = function (D) {
         forks.push(raio([p, [p[0] + Math.cos(ang) * l, p[1] + Math.sin(ang) * l]], 0.6, 2));
       }
     }
-    const aT = foco ? (tronco.some(i => foco.desc.has(i)) ? 1 : 0.35) : modoCiclos ? 0.12 : 1;
+    const aT = foco ? (tronco.some(i => foco.desc.has(i)) ? 1 : 0.35) : modo ? 0.12 : 1;
     for (const c of [g, gb]) {
       c.globalCompositeOperation = 'lighter';
       c.globalAlpha = c === g ? aT : 1;
@@ -477,8 +517,10 @@ G.montar = function (D) {
     if (foco) {
       const viz = [...out[sel], ...inn[sel]].sort((a, b) => grau(b) - grau(a));
       lista = [sel, ...viz.filter((v, k) => viz.indexOf(v) === k && v !== sel)].slice(0, max);
-    } else if (modoCiclos) {
+    } else if (modo === 'ciclos') {
       lista = [...grupoDe.keys()].sort((a, b) => grau(b) - grau(a)).slice(0, max);
+    } else if (modo === 'regras') {
+      lista = [...nosViol].sort((a, b) => grau(b) - grau(a)).slice(0, max);
     } else {
       const fixos = [...new Set([raiz, tronco[tronco.length - 1]])];
       const resto = [...Array(N).keys()].filter(i => !fixos.includes(i)).sort((a, b) => grau(b) - grau(a));
@@ -508,7 +550,7 @@ G.montar = function (D) {
         g.fillStyle = 'rgba(255,255,255,0.85)';
         g.beginPath(); g.arc(PX[r.i], PY[r.i], 1.6, 0, 6.2832); g.fill();
         g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,0.85)'; g.strokeText(t, tx, r.ly);
-        g.fillStyle = r.i === sel ? P.rotuloSel : modoCiclos ? P.cicloClaro : '#efe8f6'; g.fillText(t, tx, r.ly);
+        g.fillStyle = r.i === sel ? P.rotuloSel : modo === 'ciclos' ? P.cicloClaro : modo === 'regras' ? P.regraClaro : '#efe8f6'; g.fillText(t, tx, r.ly);
         rotulos.push({ i: r.i, x0: tx - 8, x1: tx + tw + 8, y0: r.ly - gap / 2, y1: r.ly + gap / 2 });
       }
     });
@@ -649,7 +691,7 @@ G.montar = function (D) {
   /* ---------- interação ---------- */
   function selecionar(i) {
     sel = i; foco = i >= 0 ? calcFoco(i) : null;
-    if (i >= 0 && modoCiclos) { modoCiclos = false; const bc = $('btnCiclos'); bc.setAttribute('aria-pressed', 'false'); bc.textContent = 'Destacar ciclos'; }
+    if (i >= 0 && modo) definirModo('');
     desenhar(); mostrar(false);
     $('limpar').hidden = i < 0;
     const f = $('ficha');
@@ -665,6 +707,14 @@ G.montar = function (D) {
       cam.appendChild(a);
     } else cam.textContent = no.c;
     $('fNum').textContent = 'importa ' + out[i].length + ' direto (' + rx.puxa[i] + ' no total) · importado por ' + inn[i].length + ' direto (' + rx.afeta[i] + ' no total)';
+    const fr = $('fRegra');
+    if (fr) {
+      const vs = rg ? rg.violacoes.filter(v => A[v.e][0] === i || A[v.e][1] === i) : [];
+      const camada = rg && rg.camadaDe[i] >= 0 ? rg.camadas[rg.camadaDe[i]] : '';
+      fr.hidden = !camada && !vs.length;
+      fr.innerHTML = (camada ? 'Camada <b>' + esc(camada) + '</b>. ' : '') + (vs.length ? 'Quebra regra: ' + vs.slice(0, 4).map(v =>
+        nomeBtn(A[v.e][0]) + ' <span class="seta-regra">→</span> ' + nomeBtn(A[v.e][1]) + ' <span class="vazio">(' + esc(v.regra) + ')</span>').join(' · ') : '');
+    }
     const fc = $('fCiclo');
     if (fc) {
       const gr = grupoDe.get(i);
@@ -699,15 +749,21 @@ G.montar = function (D) {
     const b = ev.target.closest('.chip');
     if (b) { selecionar(+b.dataset.i); fig.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' }); }
   });
-  if (secC) {
-    on(secC, 'click', ev => {
+  function definirModo(m) {
+    modo = m;
+    for (const [id, nome, texto] of [['btnCiclos', 'ciclos', 'Destacar ciclos'], ['btnRegras', 'regras', 'Destacar violações']]) {
+      const b = $(id);
+      if (b) { b.setAttribute('aria-pressed', String(modo === nome)); b.textContent = modo === nome ? 'Mostrar tudo' : texto; }
+    }
+  }
+  for (const [sec, nome, botao] of [[secC, 'ciclos', '#btnCiclos'], [secG, 'regras', '#btnRegras']]) {
+    if (!sec) continue;
+    on(sec, 'click', ev => {
       const b = ev.target.closest('.chip');
       if (b) { selecionar(+b.dataset.i); fig.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' }); return; }
-      if (ev.target.closest('#btnCiclos')) {
-        modoCiclos = !modoCiclos;
-        const bc = $('btnCiclos');
-        bc.setAttribute('aria-pressed', String(modoCiclos)); bc.textContent = modoCiclos ? 'Mostrar tudo' : 'Destacar ciclos';
-        if (modoCiclos) { selecionar(-1); fig.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' }); } else { desenhar(); mostrar(false); }
+      if (ev.target.closest(botao)) {
+        definirModo(modo === nome ? '' : nome);
+        if (modo) { selecionar(-1); fig.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' }); } else { desenhar(); mostrar(false); }
       }
     });
   }

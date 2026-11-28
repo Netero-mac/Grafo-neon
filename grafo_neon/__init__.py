@@ -758,7 +758,15 @@ def montar_grafo(raiz: Path, sem_testes: bool, max_nos: int, titulo: str | None,
     rotulos = nomes_curtos(nos_f)
     arestas_f = sorted((novo[a], novo[b], leve) for (a, b), leve in arestas.items() if a in novo and b in novo)
 
-    return {
+    from .regras import achar_config, carregar
+    config = None
+    arquivo_regras = achar_config(raiz) if raiz.is_dir() else None
+    if arquivo_regras:
+        try:
+            config = carregar(arquivo_regras)
+        except SystemExit as e:  # a página sai mesmo com o arquivo de regras quebrado
+            print(f"Aviso: {e}", file=sys.stderr)
+    dados = {
         "titulo": titulo or raiz.resolve().name,
         "nos": [{"n": r, "c": n["caminho"], "l": n["ling"]} for r, n in zip(rotulos, nos_f)],
         "arestas": [[a, b, 1] if leve else [a, b] for a, b, leve in arestas_f],
@@ -767,10 +775,14 @@ def montar_grafo(raiz: Path, sem_testes: bool, max_nos: int, titulo: str | None,
         "soltos": sorted(soltos)[:300],
         "nSoltos": len(soltos),
     }
+    if config is not None:
+        dados["config"] = config
+    return dados
 
 
 SUBCOMANDOS = {
     "comparar": "compara com outra versão do git (para pull requests)",
+    "verificar": "confere as regras de arquitetura e os ciclos (para CI)",
 }
 
 
@@ -779,6 +791,9 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv and argv[0] == "comparar":
         from .comparar import principal
+        sys.exit(principal(argv[1:]))
+    if argv and argv[0] == "verificar":
+        from .verificar import principal
         sys.exit(principal(argv[1:]))
     desenhar(argv)
 
@@ -861,17 +876,26 @@ MODELO_HTML = r"""<!DOCTYPE html>
       <h3 id="fNome"></h3>
       <p class="cam" id="fCam"></p>
       <p class="num" id="fNum"></p>
+      <p class="fregra" id="fRegra" hidden></p>
       <p class="fciclo" id="fCiclo" hidden></p>
       <h4>Importa</h4><div class="chips" id="fDeps"></div>
       <h4>É importado por</h4><div class="chips" id="fUsos"></div>
     </div>
-    <p class="leg">Cada fio é um import entre dois arquivos do projeto: quem importa fica acima, o que é importado fica abaixo. O raio branco é a maior cadeia de dependências. Fios <span class="nome-cor-ciclo">vermelhos</span> são imports circulares.</p>
+    <p class="leg">Cada fio é um import entre dois arquivos do projeto: quem importa fica acima, o que é importado fica abaixo. O raio branco é a maior cadeia de dependências. Fios <span class="nome-cor-ciclo">vermelhos</span> são imports circulares.<span id="legRegras" hidden> Fios tracejados quebram as regras de arquitetura.</span></p>
     <p class="cadeia" id="cadeia"></p>
     <section class="ciclos" id="ciclos" aria-labelledby="ciclosTitulo">
       <h3 id="ciclosTitulo">Imports circulares</h3>
       <p id="ciclosResumo"></p>
       <ol id="ciclosLista"></ol>
       <button type="button" id="btnCiclos" aria-pressed="false" hidden>Destacar ciclos</button>
+    </section>
+    <section class="regras-arq" id="regrasArq" aria-labelledby="regrasTitulo" hidden>
+      <h3 id="regrasTitulo">Regras de arquitetura</h3>
+      <p id="regrasResumo"></p>
+      <p class="regras-camadas" id="regrasCamadas"></p>
+      <ul id="regrasLista"></ul>
+      <p class="regras-erros" id="regrasErros" hidden></p>
+      <button type="button" id="btnRegras" aria-pressed="false" hidden>Destacar violações</button>
     </section>
     <section class="raiox" id="raiox" aria-labelledby="raioxTitulo">
       <h3 id="raioxTitulo">Raio-X</h3>

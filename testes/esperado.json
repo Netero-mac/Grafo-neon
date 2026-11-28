@@ -28,6 +28,7 @@
       "app/Http/Controllers/ProdutoController.php -> app/Http/Controllers/Controller.php (leve)",
       "app/Http/Controllers/ProdutoController.php -> app/Models/Produto.php",
       "app/Http/Controllers/ProdutoController.php -> app/Services/Orcamento.php",
+      "app/Models/Pedido.php -> app/Services/Orcamento.php",
       "app/Models/Produto.php -> app/Models/Categoria.php (leve)",
       "app/Models/Produto.php -> app/Models/HasPreco.php",
       "app/Services/Orcamento.php -> app/Models/Categoria.php",
@@ -35,7 +36,19 @@
       "routes/web.php -> app/Http/Controllers/ProdutoController.php"
     ],
     "ciclos": [],
-    "soltos": []
+    "soltos": [],
+    "violacoes": [
+      {
+        "de": "app/Http/Controllers/ProdutoController.php",
+        "para": "app/Models/Produto.php",
+        "regra": "controllers não pode importar models"
+      },
+      {
+        "de": "app/Models/Pedido.php",
+        "para": "app/Services/Orcamento.php",
+        "regra": "models não pode importar services (ordem das camadas)"
+      }
+    ]
   },
   "kotlin": {
     "arestas": [

@@ -33,6 +33,37 @@ for (const nome of Object.keys(ESPERADO).filter(k => !k.startsWith('_'))) {
   });
 }
 
+test('regras de arquitetura do projeto PHP (grafo-neon.json)', () => {
+  const fs = require('fs');
+  const config = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'php', 'grafo-neon.json'), 'utf8'));
+  const D = analisar('php');
+  const r = G.regras(config, D.nos.map(n => n.c), D.arestas);
+  assert.deepEqual(r.violacoes.map(v => ({ de: v.de, para: v.para, regra: v.regra })), ESPERADO.php.violacoes);
+  for (const v of r.violacoes) assert.deepEqual([D.nos[D.arestas[v.e][0]].c, D.nos[D.arestas[v.e][1]].c], [v.de, v.para]);
+  assert.deepEqual(r.erros, []);
+  assert.deepEqual(r.porCamada, { rotas: 1, controllers: 2, services: 1, models: 4 });
+});
+
+test('regras: padrões de caminho e erros de configuração', () => {
+  const casa = (p, c) => G.globParaRegex(p).test(c);
+  assert.ok(casa('app/**', 'app/a/b.py'));
+  assert.ok(casa('app/**/*.py', 'app/x.py'));
+  assert.ok(!casa('app/*.py', 'app/a/b.py'));
+  assert.ok(casa('app/Models', 'app/Models/User.php'));
+  assert.ok(!casa('app/Models', 'app/ModelsX/User.php'));
+  assert.ok(casa('src/', 'src/main.rs'));
+  assert.ok(casa('lib/?.dart', 'lib/a.dart'));
+  const r = G.regras({ camadas: { a: ['a/**'], b: 'b/**' }, ordem: ['a', 'x'], regras: [{ de: 'b', nao_pode_importar: ['y'] }, { de: 'z' }, { de: 'a' }] },
+    ['a/1.py', 'b/1.py'], [[1, 0]]);
+  assert.deepEqual(r.erros, ['"ordem" cita a camada "x", que não existe', 'regra 1: a camada "y" não existe',
+    'regra 2: "de" precisa ser uma camada existente', 'regra 3: use "nao_pode_importar" ou "so_pode_importar"']);
+  const so = G.regras({ camadas: { a: 'a', b: 'b', c: 'c' }, regras: [{ de: 'a', so_pode_importar: ['b'] }] },
+    ['a/1', 'b/1', 'c/1', 'fora/1'], [[0, 1], [0, 2], [0, 3], [0, 0]]);
+  assert.deepEqual(so.violacoes.map(v => v.para), ['c/1']);
+  const leve = G.regras({ camadas: { a: 'a', b: 'b' }, ordem: ['a', 'b'], ignorar_leves: true }, ['a/1', 'b/1'], [[1, 0, 1]]);
+  assert.equal(leve.violacoes.length, 0);
+});
+
 test('limite de arquivos mantém só os mais ligados e suas arestas', () => {
   const D = analisar('python', { maxNos: 3 });
   assert.ok(D.nos.length <= 3);

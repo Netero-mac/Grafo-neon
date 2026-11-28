@@ -18,6 +18,9 @@ inputs:
   falhar-com-ciclo-novo:
     description: Falha o job quando a mudança cria um ciclo de imports.
     default: "false"
+  falhar-com-regra:
+    description: Falha o job quando a mudança quebra uma regra de arquitetura do grafo-neon.json.
+    default: "false"
   comentar:
     description: Comenta no pull request. Precisa da permissão pull-requests write.
     default: "true"
@@ -35,6 +38,9 @@ outputs:
   ciclos-novos:
     description: Quantos ciclos de imports a mudança cria.
     value: ${{ steps.comparar.outputs.ciclos-novos }}
+  violacoes-novas:
+    description: Quantos imports novos quebram as regras de arquitetura.
+    value: ${{ steps.comparar.outputs.violacoes-novas }}
 
 runs:
   using: composite
@@ -55,6 +61,7 @@ runs:
         BASE: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
         IGNORAR_TESTES: ${{ inputs.ignorar-testes }}
         FALHAR: ${{ inputs.falhar-com-ciclo-novo }}
+        FALHAR_REGRA: ${{ inputs.falhar-com-regra }}
         LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         saida="$RUNNER_TEMP/grafo-neon"
@@ -74,6 +81,7 @@ runs:
         opcoes=()
         [ "$IGNORAR_TESTES" = "true" ] && opcoes+=(--sem-testes)
         [ "$FALHAR" = "true" ] && opcoes+=(--falhar-com-ciclo-novo)
+        [ "$FALHAR_REGRA" = "true" ] && opcoes+=(--falhar-com-regra)
         set +e
         grafo-neon comparar "$PASTA" --base "$BASE" "${opcoes[@]}" \
           --markdown "$saida/relatorio.md" --json "$saida/resultado.json" --html "$saida/grafo.html" \
@@ -89,6 +97,7 @@ runs:
         print(f"imports-novos={len(r['novas'])}")
         print(f"imports-removidos={len(r['removidas'])}")
         print(f"ciclos-novos={len(r['ciclos_novos'])}")
+        print(f"violacoes-novas={len(r['violacoes_novas'])}")
         PY
           echo "relatorio=$saida/relatorio.md" >> "$GITHUB_OUTPUT"
         fi
@@ -113,5 +122,5 @@ runs:
       if: steps.comparar.outputs.codigo != '0'
       shell: bash
       run: |
-        echo "::error title=Grafo neon::Esta mudança cria um ciclo de imports. Veja o relatório no comentário ou no resumo do job."
+        echo "::error title=Grafo neon::Esta mudança cria um ciclo de imports ou quebra uma regra de arquitetura. Veja o relatório no comentário ou no resumo do job."
         exit 1

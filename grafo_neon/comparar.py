@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import analisar_pasta, gerar_html, montar_grafo, nomes_curtos
 from .grafo import ciclos
+from .regras import achar_config, avaliar, carregar
 
 MARCADOR = "<!-- grafo-neon -->"
 LIMITE_LISTA = 25
@@ -82,7 +83,15 @@ def grupos_de_ciclo(g: dict) -> list[dict]:
             for gr in r["grupos"]]
 
 
-def comparar(antes: dict, depois: dict) -> dict:
+def violacoes(g: dict, config: dict | None):
+    if not config:
+        return None
+    caminhos = sorted(g["ligados"])
+    idx = {c: i for i, c in enumerate(caminhos)}
+    return avaliar(config, caminhos, [(idx[a], idx[b], leve) for (a, b), leve in g["arestas"].items()])
+
+
+def comparar(antes: dict, depois: dict, config: dict | None = None) -> dict:
     ea, ed = antes["arestas"], depois["arestas"]
     ca, cd = grupos_de_ciclo(antes), grupos_de_ciclo(depois)
     # um ciclo é novo se o grupo dele não cabe em nenhum grupo da base (inclui ciclos que cresceram)
@@ -90,7 +99,15 @@ def comparar(antes: dict, depois: dict) -> dict:
     resolvidos = [c for c in ca if not any(set(c["arquivos"]) <= set(x["arquivos"]) for x in cd)]
     grupo_de = {f: k for k, c in enumerate(cd) for f in c["arquivos"]}
     novas = sorted(k for k in ed if k not in ea)
+    # regras: as mesmas (as da versão atual) aplicadas às duas versões; novas = as que a base não tinha
+    va, vd = violacoes(antes, config), violacoes(depois, config)
+    chave = lambda v: (v["de"], v["para"], v["regra"])  # noqa: E731
+    vistas = {chave(v) for v in va["violacoes"]} if va else set()
     return {
+        "regras": None if vd is None else {
+            "antes": len(va["violacoes"]), "depois": len(vd["violacoes"]), "erros": vd["erros"]},
+        "violacoes_novas": [v for v in vd["violacoes"] if chave(v) not in vistas] if vd else [],
+        "violacoes_resolvidas": [v for v in va["violacoes"] if chave(v) not in {chave(x) for x in vd["violacoes"]}] if va else [],
         "antes": {"arquivos": len(antes["ligados"]), "imports": len(ea), "ciclos": len(ca), "lidos": antes["lidos"]},
         "depois": {"arquivos": len(depois["ligados"]), "imports": len(ed), "ciclos": len(cd), "lidos": depois["lidos"]},
         "novas": [[a, b, 1] if ed[(a, b)] else [a, b] for a, b in novas],
@@ -118,8 +135,9 @@ def _rotulos(caminhos, *grafos):
 def mermaid(r: dict, rotulo: dict) -> str | None:
     """Diagrama só com o que mudou: imports que fecham ciclo (vermelho), novos (verde) e removidos (tracejado)."""
     fecham = {tuple(x) for x in r["fecham_ciclo"]}
-    itens = [(a, b, "ciclo") for a, b in sorted(fecham)]
-    itens += [(e[0], e[1], "nova") for e in r["novas"] if (e[0], e[1]) not in fecham]
+    regra = {(v["de"], v["para"]) for v in r["violacoes_novas"]} - fecham
+    itens = [(a, b, "ciclo") for a, b in sorted(fecham)] + [(a, b, "regra") for a, b in sorted(regra)]
+    itens += [(e[0], e[1], "nova") for e in r["novas"] if (e[0], e[1]) not in fecham | regra]
     itens += [(e[0], e[1], "removida") for e in r["removidas"]]
     if not itens:
         return None
@@ -131,9 +149,9 @@ def mermaid(r: dict, rotulo: dict) -> str | None:
         nome = rotulo.get(c, c).replace('"', "#quot;").replace("<", "#lt;").replace(">", "#gt;")
         return f'{ids[c]}["{nome}"]'
 
-    seta = {"ciclo": "==>", "nova": "-->", "removida": "-.->"}
-    estilo = {"ciclo": "stroke:#cf222e,stroke-width:3px", "nova": "stroke:#2da44e,stroke-width:2px",
-              "removida": "stroke:#8c959f,stroke-width:1px"}
+    seta = {"ciclo": "==>", "regra": "-->", "nova": "-->", "removida": "-.->"}
+    estilo = {"ciclo": "stroke:#cf222e,stroke-width:3px", "regra": "stroke:#bf8700,stroke-width:3px,stroke-dasharray:6 4",
+              "nova": "stroke:#2da44e,stroke-width:2px", "removida": "stroke:#8c959f,stroke-width:1px"}
     linhas = ["```mermaid", "graph LR"]
     usados = itens[:LIMITE_MERMAID]
     for a, b, tipo in usados:
@@ -160,10 +178,15 @@ def _plural(n, um, varios):
 def relatorio_markdown(r: dict, rotulo: dict, link: str | None = None, titulo: str | None = None) -> str:
     a, d = r["antes"], r["depois"]
     nn, nr, cn = len(r["novas"]), len(r["removidas"]), len(r["ciclos_novos"])
+    vn = len(r["violacoes_novas"])
     partes = [MARCADOR, f"## ⚡ Grafo neon{' · ' + titulo if titulo else ''}", ""]
+    if vn:
+        partes.append(f"🟠 **Esta mudança quebra {_plural(vn, 'regra', 'regras')} de arquitetura** do `grafo-neon.json`.\n")
     if cn:
         partes.append(f"🔴 **Esta mudança cria {_plural(cn, 'ciclo', 'ciclos')} de imports.** "
                       "Em Python e JS isso pode quebrar a importação; em qualquer linguagem, aumenta o acoplamento.")
+    elif vn:
+        partes.append("Nenhum ciclo novo.")
     elif nn or nr:
         partes.append(f"✅ **Nenhum ciclo novo.** {_plural(nn, 'import novo', 'imports novos')} e "
                       f"{_plural(nr, 'removido', 'removidos')} entre arquivos do projeto.")
@@ -175,6 +198,15 @@ def relatorio_markdown(r: dict, rotulo: dict, link: str | None = None, titulo: s
                f"| Arquivos com ligações | {a['arquivos']} | {d['arquivos']} |",
                f"| Imports entre arquivos | {a['imports']} | {d['imports']} |",
                f"| Grupos de imports circulares | {a['ciclos']} | {d['ciclos']} |"]
+    if r["regras"] is not None:
+        partes.append(f"| Imports que quebram as regras | {r['regras']['antes']} | {r['regras']['depois']} |")
+    if vn:
+        partes += ["", "### Regras quebradas"]
+        partes += [f"- `{v['de']}` → `{v['para']}`: {v['regra']}" for v in r["violacoes_novas"][:LIMITE_LISTA]]
+        if vn > LIMITE_LISTA:
+            partes.append(f"- … e mais {vn - LIMITE_LISTA}")
+    if r["regras"] and r["regras"]["erros"]:
+        partes += ["", "⚠️ Problemas no `grafo-neon.json`:"] + [f"- {e}" for e in r["regras"]["erros"]]
     if cn:
         partes += ["", "### Ciclos novos"]
         for c in r["ciclos_novos"]:
@@ -183,7 +215,7 @@ def relatorio_markdown(r: dict, rotulo: dict, link: str | None = None, titulo: s
             partes += ["", "Imports novos que fecham o ciclo:", _lista(r["fecham_ciclo"])]
     diagrama = mermaid(r, rotulo)
     if diagrama:
-        partes += ["", "<details open><summary><b>Mapa da mudança</b> (verde: novo · tracejado: removido · vermelho: fecha ciclo)</summary>",
+        partes += ["", "<details open><summary><b>Mapa da mudança</b> (verde: novo · tracejado: removido · vermelho: fecha ciclo · âmbar: quebra regra)</summary>",
                    "", diagrama, "", "</details>"]
     if nn:
         partes += ["", f"<details><summary><b>{_plural(nn, 'import novo', 'imports novos')}</b></summary>", "", _lista(r["novas"]), "", "</details>"]
@@ -212,6 +244,8 @@ def principal(argv=None) -> int:
     p.add_argument("--link", help='endereço para o link "ver o grafo completo" do relatório')
     p.add_argument("--titulo", help="nome do projeto no relatório")
     p.add_argument("--falhar-com-ciclo-novo", action="store_true", help="sai com código 1 se a mudança criar um ciclo de imports")
+    p.add_argument("--regras", metavar="ARQUIVO", help="arquivo de regras (padrão: grafo-neon.json da versão atual)")
+    p.add_argument("--falhar-com-regra", action="store_true", help="sai com código 1 se a mudança quebrar uma regra de arquitetura")
     a = p.parse_args(argv)
 
     pasta = Path(a.pasta).resolve()
@@ -239,9 +273,10 @@ def principal(argv=None) -> int:
             analise_depois = analisar_pasta(pasta, a.sem_testes, permitidos)
 
         antes, depois = por_caminho(analise_antes), por_caminho(analise_depois)
-        r = comparar(antes, depois)
+        arquivo = Path(a.regras) if a.regras else achar_config(raiz_depois)
+        r = comparar(antes, depois, carregar(arquivo) if arquivo else None)
         titulo = a.titulo or topo.name + (f"/{sub}" if sub else "")
-        envolvidos = {c for e in r["novas"] + r["removidas"] for c in e[:2]}
+        envolvidos = {c for e in r["novas"] + r["removidas"] for c in e[:2]} | {v[k] for v in r["violacoes_novas"] for k in ("de", "para")}
         rotulo = _rotulos(envolvidos, depois, antes)
         if a.markdown:
             Path(a.markdown).write_text(relatorio_markdown(r, rotulo, a.link, titulo), encoding="utf-8")
@@ -258,7 +293,12 @@ def principal(argv=None) -> int:
           f"{cn} {'ciclo novo' if cn == 1 else 'ciclos novos'} (base: {a.base})")
     for c in r["ciclos_novos"]:
         print("  ciclo: " + " -> ".join(c["caminho"]))
-    return 1 if a.falhar_com_ciclo_novo and cn else 0
+    vn = len(r["violacoes_novas"])
+    if r["regras"] is not None:
+        print(f"{vn} {'import novo quebra' if vn == 1 else 'imports novos quebram'} as regras de arquitetura")
+        for v in r["violacoes_novas"]:
+            print(f"  {v['de']} -> {v['para']}: {v['regra']}")
+    return 1 if (a.falhar_com_ciclo_novo and cn) or (a.falhar_com_regra and vn) else 0
 
 
 if __name__ == "__main__":

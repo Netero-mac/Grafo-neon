@@ -89,14 +89,51 @@ jobs:
 | `base` | base do PR | versão de comparação (commit, ramo ou tag) |
 | `ignorar-testes` | `true` | deixa testes de fora |
 | `falhar-com-ciclo-novo` | `false` | falha o job quando a mudança cria um ciclo |
+| `falhar-com-regra` | `false` | falha o job quando a mudança quebra uma regra do `grafo-neon.json` |
 | `comentar` | `true` | comenta no PR; sem permissão (PR de fork), o relatório fica só no resumo do job |
 
-Saídas: `imports-novos`, `imports-removidos` e `ciclos-novos`.
+Saídas: `imports-novos`, `imports-removidos`, `ciclos-novos` e `violacoes-novas`.
 
 O mesmo relatório sai no terminal, comparando a pasta atual com outra versão do git:
 
 ```bash
 grafo-neon comparar --base origin/main --markdown relatorio.md --falhar-com-ciclo-novo
+```
+
+## Regras de arquitetura
+
+Crie um `grafo-neon.json` na pasta do projeto para dizer quem pode importar quem. Neste exemplo de Laravel, as camadas vão de cima para baixo, e os Controllers não podem usar Models direto, só por meio dos Services:
+
+```json
+{
+  "camadas": {
+    "rotas": ["routes/**"],
+    "controllers": ["app/Http/Controllers/**"],
+    "services": ["app/Services/**"],
+    "models": ["app/Models/**"]
+  },
+  "ordem": ["rotas", "controllers", "services", "models"],
+  "regras": [
+    {"de": "controllers", "nao_pode_importar": ["models"]}
+  ]
+}
+```
+
+- **camadas:** nome → padrões de caminho. `**` é qualquer pasta, `*` é qualquer nome, e um caminho sem `*` vale para a pasta inteira. Se um arquivo casar com duas camadas, vale a primeira.
+- **ordem:** de cima para baixo. Uma camada pode importar a própria e as de baixo, nunca as de cima.
+- **regras:** `nao_pode_importar` proíbe camadas, e `so_pode_importar` libera só as listadas (e a própria).
+- **ignorar_leves:** `true` deixa de fora imports só de tipo, dentro de função ou implícitos.
+- **ciclos:** `"proibidos"` faz qualquer ciclo de imports contar como erro.
+
+Arquivos fora das camadas ficam livres. Onde as regras aparecem:
+
+- **No site e na página gerada:** os imports que quebram regra viram fios tracejados, e o painel **Regras de arquitetura** lista cada violação e quantos arquivos há em cada camada.
+- **No terminal:** `grafo-neon verificar` sai com código 1 se algum import quebrar as regras. Serve para CI e para hook de pre-commit.
+- **Na Action:** o comentário do PR mostra só as violações **novas**, e `falhar-com-regra: "true"` bloqueia o PR.
+
+```bash
+grafo-neon verificar                       # usa o grafo-neon.json da pasta atual
+grafo-neon verificar --falhar-com-ciclo    # também falha com qualquer ciclo
 ```
 
 ## Linguagens
@@ -196,6 +233,8 @@ grafo_neon/     pacote Python (comando grafo-neon) e os arquivos que o site tamb
   __init__.py     analisadores em Python e geração da página
   grafo.py        ciclos e alcance em Python, iguais aos do grafo.js
   comparar.py     grafo-neon comparar: diferença entre versões e relatório do PR
+  regras.py       regras de arquitetura (grafo-neon.json), iguais às do grafo.js
+  verificar.py    grafo-neon verificar: regras e ciclos, para CI e pre-commit
   grafo.js        algoritmos de grafo sem tela (ciclos, raio-X)
   render.js       desenho neon em Canvas
   estilo.css      estilos

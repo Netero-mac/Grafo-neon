@@ -89,14 +89,51 @@ jobs:
 | `base` | PR base | version to compare with (commit, branch or tag) |
 | `ignorar-testes` | `true` | leaves tests out |
 | `falhar-com-ciclo-novo` | `false` | fails the job when the change creates a cycle |
+| `falhar-com-regra` | `false` | fails the job when the change breaks a `grafo-neon.json` rule |
 | `comentar` | `true` | comments on the PR; without permission (fork PRs), the report goes only to the job summary |
 
-Outputs: `imports-novos` (new imports), `imports-removidos` (removed imports) and `ciclos-novos` (new cycles).
+Outputs: `imports-novos` (new imports), `imports-removidos` (removed imports), `ciclos-novos` (new cycles) and `violacoes-novas` (new rule violations).
 
 The same report is available in the terminal, comparing the current folder with another git version:
 
 ```bash
 grafo-neon comparar --base origin/main --markdown report.md --falhar-com-ciclo-novo
+```
+
+## Architecture rules
+
+Create a `grafo-neon.json` in the project folder to say who may import whom. In this Laravel example, layers go from top to bottom, and Controllers may not use Models directly, only through Services:
+
+```json
+{
+  "camadas": {
+    "rotas": ["routes/**"],
+    "controllers": ["app/Http/Controllers/**"],
+    "services": ["app/Services/**"],
+    "models": ["app/Models/**"]
+  },
+  "ordem": ["rotas", "controllers", "services", "models"],
+  "regras": [
+    {"de": "controllers", "nao_pode_importar": ["models"]}
+  ]
+}
+```
+
+- **camadas** (layers): name → path patterns. `**` is any folder, `*` is any name, and a path without `*` covers the whole folder. If a file matches two layers, the first one wins.
+- **ordem** (order): top to bottom. A layer may import itself and the layers below it, never those above.
+- **regras** (rules): `nao_pode_importar` (may not import) forbids layers, and `so_pode_importar` (may only import) allows only the listed ones (plus itself).
+- **ignorar_leves:** `true` leaves out type-only, in-function and implicit imports.
+- **ciclos:** `"proibidos"` (forbidden) makes any import cycle count as an error.
+
+Files outside every layer are unconstrained. Where the rules show up:
+
+- **On the site and in the generated page:** imports that break a rule become dashed strands, and the **Regras de arquitetura** panel lists each violation and how many files are in each layer.
+- **In the terminal:** `grafo-neon verificar` (check) exits with code 1 if any import breaks the rules. It works in CI and as a pre-commit hook.
+- **In the Action:** the PR comment shows only **new** violations, and `falhar-com-regra: "true"` (fail on rule) blocks the PR.
+
+```bash
+grafo-neon verificar                       # uses grafo-neon.json in the current folder
+grafo-neon verificar --falhar-com-ciclo    # also fails on any cycle
 ```
 
 ## Languages
@@ -196,6 +233,8 @@ grafo_neon/     Python package (the grafo-neon command) plus the files the site 
   __init__.py     Python analyzers and page generation
   grafo.py        cycles and reach in Python, the same as grafo.js
   comparar.py     grafo-neon comparar: differences between versions and the PR report
+  regras.py       architecture rules (grafo-neon.json), the same as grafo.js
+  verificar.py    grafo-neon verificar: rules and cycles, for CI and pre-commit
   grafo.js        graph algorithms with no UI (cycles, X-ray)
   render.js       neon Canvas drawing
   estilo.css      styles

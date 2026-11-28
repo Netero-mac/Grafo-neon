@@ -50,6 +50,36 @@ class TestAnalisador(unittest.TestCase):
         self.assertEqual(alcance(5, [(0, 1), (1, 2), (3, 1)]), ([2, 1, 0, 2, 0], [0, 2, 3, 0, 0]))
         self.assertEqual(dependentes(5, [(0, 1), (1, 2), (3, 1)], {2}), {1: 1, 0: 2, 3: 2})
 
+    def test_regras_de_arquitetura(self):
+        from grafo_neon import regras
+        d = grafo_neon.montar_grafo(FIXTURES / "php", False, 600, None)
+        config = regras.carregar(regras.achar_config(FIXTURES / "php"))
+        r = regras.avaliar(config, [n["c"] for n in d["nos"]], [(e[0], e[1], len(e) > 2) for e in d["arestas"]])
+        self.assertEqual(r["violacoes"], ESPERADO["php"]["violacoes"])
+        self.assertEqual(r["erros"], [])
+        self.assertEqual(r["por_camada"], {"rotas": 1, "controllers": 2, "services": 1, "models": 4})
+
+    def test_regras_padroes_e_erros(self):
+        from grafo_neon.regras import avaliar, glob_para_regex
+        casa = lambda p, c: bool(glob_para_regex(p).match(c))  # noqa: E731
+        self.assertTrue(casa("app/**", "app/a/b.py"))
+        self.assertTrue(casa("app/**/*.py", "app/x.py"))
+        self.assertFalse(casa("app/*.py", "app/a/b.py"))
+        self.assertTrue(casa("app/Models", "app/Models/User.php"))
+        self.assertFalse(casa("app/Models", "app/ModelsX/User.php"))
+        self.assertTrue(casa("src/", "src/main.rs"))
+        self.assertTrue(casa("lib/?.dart", "lib/a.dart"))
+        r = avaliar({"camadas": {"a": ["a/**"], "b": "b/**"}, "ordem": ["a", "x"],
+                     "regras": [{"de": "b", "nao_pode_importar": ["y"]}, {"de": "z"}, {"de": "a"}]},
+                    ["a/1.py", "b/1.py"], [(1, 0, False)])
+        self.assertEqual(r["erros"], ['"ordem" cita a camada "x", que não existe', 'regra 1: a camada "y" não existe',
+                                      'regra 2: "de" precisa ser uma camada existente', 'regra 3: use "nao_pode_importar" ou "so_pode_importar"'])
+        so = avaliar({"camadas": {"a": "a", "b": "b", "c": "c"}, "regras": [{"de": "a", "so_pode_importar": ["b"]}]},
+                     ["a/1", "b/1", "c/1", "fora/1"], [(0, 1, False), (0, 2, False), (0, 3, False), (0, 0, False)])
+        self.assertEqual([v["para"] for v in so["violacoes"]], ["c/1"])
+        leve = avaliar({"camadas": {"a": "a", "b": "b"}, "ordem": ["a", "b"], "ignorar_leves": True}, ["a/1", "b/1"], [(1, 0, True)])
+        self.assertEqual(leve["violacoes"], [])
+
     def test_nomes_unicos(self):
         for nome in PROJETOS:
             with self.subTest(projeto=nome):
@@ -155,6 +185,56 @@ class TestComparar(unittest.TestCase):
         self.assertIn("linkStyle 0 stroke:#cf222e", texto_md)  # o import que fecha o ciclo vem primeiro, em vermelho
         self.assertIn("[ver o grafo completo](https://x/1)", texto_md)
         self.assertIn("GrafoNeon.montar(", html.read_text(encoding="utf-8"))
+
+
+class TestVerificar(unittest.TestCase):
+    def rodar(self, *args):
+        return subprocess.run([sys.executable, "-m", "grafo_neon", "verificar", *args], capture_output=True, text=True, cwd=RAIZ)
+
+    def test_regras_quebradas_falham(self):
+        r = self.rodar(str(FIXTURES / "php"))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("2 imports quebram as regras", r.stdout)
+        self.assertIn("models não pode importar services (ordem das camadas)", r.stdout)
+
+    def test_ciclos_so_falham_quando_pedido(self):
+        self.assertEqual(self.rodar(str(FIXTURES / "python")).returncode, 0)
+        self.assertEqual(self.rodar(str(FIXTURES / "python"), "--falhar-com-ciclo").returncode, 1)
+        self.assertEqual(self.rodar(str(FIXTURES / "c"), "--falhar-com-ciclo").returncode, 0)
+
+    def test_erro_de_configuracao_falha(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            regras = Path(tmp) / "r.json"
+            regras.write_text('{"camadas": {"a": "app"}, "ordem": ["a", "nao_existe"]}')
+            r = self.rodar(str(FIXTURES / "python"), "--regras", str(regras))
+            self.assertEqual(r.returncode, 1)
+            self.assertIn('"ordem" cita a camada "nao_existe"', r.stdout)
+
+
+@unittest.skipUnless(shutil.which("git"), "precisa do git")
+class TestCompararRegras(unittest.TestCase):
+    def test_so_conta_violacao_nova(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            shutil.copytree(FIXTURES / "php", repo)
+            pedido = (repo / "app" / "Models" / "Pedido.php").read_text()
+            (repo / "app" / "Models" / "Pedido.php").unlink()
+            _git(repo, "init", "-q", "-b", "main")
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-qm", "base")
+            (repo / "app" / "Models" / "Pedido.php").write_text(pedido)   # o PR: um Model que importa um Service
+            saida, md = Path(tmp) / "r.json", Path(tmp) / "r.md"
+            r = subprocess.run([sys.executable, "-m", "grafo_neon", "comparar", str(repo), "--base", "main",
+                                "--json", str(saida), "--markdown", str(md), "--falhar-com-regra"],
+                               capture_output=True, text=True, cwd=RAIZ)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            res = json.loads(saida.read_text(encoding="utf-8"))
+            self.assertEqual(res["violacoes_novas"], [{"de": "app/Models/Pedido.php", "para": "app/Services/Orcamento.php",
+                                                       "regra": "models não pode importar services (ordem das camadas)"}])
+            self.assertEqual((res["regras"]["antes"], res["regras"]["depois"]), (1, 2))
+            texto = md.read_text(encoding="utf-8")
+            self.assertIn("quebra 1 regra de arquitetura", texto)
+            self.assertIn("stroke:#bf8700", texto)
 
 
 @unittest.skipUnless(shutil.which("node"), "precisa do Node.js")
