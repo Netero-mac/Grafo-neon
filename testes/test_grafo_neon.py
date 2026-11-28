@@ -34,6 +34,22 @@ class TestAnalisador(unittest.TestCase):
                 self.assertEqual(d["soltos"], ESPERADO[nome]["soltos"])
                 self.assertEqual(d["nSoltos"], len(ESPERADO[nome]["soltos"]))
 
+    def test_ciclos_esperados(self):
+        from grafo_neon.grafo import ciclos
+        for nome in PROJETOS:
+            with self.subTest(projeto=nome):
+                d = grafo_neon.montar_grafo(FIXTURES / nome, False, 600, None)
+                r = ciclos(len(d["nos"]), [(e[0], e[1], len(e) > 2) for e in d["arestas"]])
+                self.assertEqual([sorted(d["nos"][i]["c"] for i in g["nos"]) for g in r["grupos"]], ESPERADO[nome]["ciclos"])
+
+    def test_ciclo_de_exemplo_e_alcance(self):
+        from grafo_neon.grafo import alcance, ciclos, dependentes
+        # igual ao teste do grafo.js: o exemplo é o menor ciclo pelo arquivo mais ligado
+        self.assertEqual(ciclos(4, [(0, 1, 0), (1, 0, 0), (0, 2, 0), (2, 3, 0), (3, 0, 0)])["grupos"][0]["caminho"], [0, 1, 0])
+        self.assertEqual(ciclos(3, [(0, 1, 0), (1, 0, 1)])["grupos"], [])  # o leve não fecha ciclo
+        self.assertEqual(alcance(5, [(0, 1), (1, 2), (3, 1)]), ([2, 1, 0, 2, 0], [0, 2, 3, 0, 0]))
+        self.assertEqual(dependentes(5, [(0, 1), (1, 2), (3, 1)], {2}), {1: 1, 0: 2, 3: 2})
+
     def test_nomes_unicos(self):
         for nome in PROJETOS:
             with self.subTest(projeto=nome):
@@ -69,6 +85,76 @@ class TestPagina(unittest.TestCase):
             self.assertEqual(html.count("</script>"), 3, "o título não pode fechar a tag script")
             dados = json.loads(saida.with_suffix(".json").read_text(encoding="utf-8"))
             self.assertEqual(texto(dados), ESPERADO["python"]["arestas"])
+
+
+def _git(pasta, *args):
+    subprocess.run(["git", "-c", "user.name=teste", "-c", "user.email=teste@exemplo", *args], cwd=pasta,
+                   check=True, capture_output=True)
+
+
+@unittest.skipUnless(shutil.which("git"), "precisa do git")
+class TestComparar(unittest.TestCase):
+    """grafo-neon comparar num repositório git de verdade, simulando um pull request."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name) / "repo"
+        shutil.copytree(FIXTURES / "python", self.repo)
+        _git(self.repo, "init", "-q", "-b", "main")
+        _git(self.repo, "add", "-A")
+        _git(self.repo, "commit", "-qm", "base")
+        # a "mudança do PR": um ciclo novo, um arquivo novo, um import removido
+        (self.repo / "app" / "json.py").write_text("from app import util\n")
+        (self.repo / "app" / "novo.py").write_text("from app import modelos\n")
+        (self.repo / "scripts" / "rodar.py").write_text("from app import nucleo\n")
+        # o que o git ignora não entra
+        (self.repo / ".gitignore").write_text("lixo/\n")
+        (self.repo / "lixo").mkdir()
+        (self.repo / "lixo" / "gerado.py").write_text("from app import nucleo\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def rodar(self, *args):
+        saida = Path(self.tmp.name) / "r.json"
+        r = subprocess.run([sys.executable, "-m", "grafo_neon", "comparar", *args, "--json", str(saida)],
+                           capture_output=True, text=True, cwd=RAIZ)
+        self.assertIn(r.returncode, (0, 1), r.stderr)
+        return r.returncode, json.loads(saida.read_text(encoding="utf-8"))
+
+    def test_acha_ciclo_novo_imports_novos_e_removidos(self):
+        codigo, r = self.rodar(str(self.repo), "--base", "main")
+        self.assertEqual(codigo, 0)
+        self.assertEqual(r["novas"], [["app/json.py", "app/util.py"], ["app/novo.py", "app/modelos.py"]])
+        self.assertEqual(r["removidas"], [["scripts/rodar.py", "scripts/util_local.py"]])
+        self.assertEqual([c["arquivos"] for c in r["ciclos_novos"]], [["app/json.py", "app/util.py"]])
+        self.assertEqual(r["fecham_ciclo"], [["app/json.py", "app/util.py"]])
+        self.assertEqual(r["ciclos_resolvidos"], [])
+        self.assertEqual((r["antes"]["ciclos"], r["depois"]["ciclos"]), (1, 2))
+
+    def test_falha_com_ciclo_novo_quando_pedido(self):
+        codigo, _ = self.rodar(str(self.repo), "--base", "main", "--falhar-com-ciclo-novo")
+        self.assertEqual(codigo, 1)
+
+    def test_compara_duas_versoes_do_git_e_subpasta(self):
+        _git(self.repo, "add", "-A")
+        _git(self.repo, "commit", "-qm", "pr")
+        (self.repo / "app" / "json.py").write_text("x = 1\n")  # mudança fora do commit: não pode contar
+        _, r = self.rodar(str(self.repo), "--base", "HEAD~1", "--head", "HEAD")
+        self.assertIn(["app/json.py", "app/util.py"], r["novas"])
+        _, sub = self.rodar(str(self.repo / "app"), "--base", "HEAD~1", "--head", "HEAD")
+        self.assertEqual(sub["novas"], [["json.py", "util.py"], ["novo.py", "modelos.py"]])
+        self.assertEqual(sub["removidas"], [])
+
+    def test_relatorio_markdown_e_pagina(self):
+        md, html = Path(self.tmp.name) / "r.md", Path(self.tmp.name) / "g" / "grafo.html"
+        self.rodar(str(self.repo), "--base", "main", "--markdown", str(md), "--html", str(html), "--link", "https://x/1")
+        texto_md = md.read_text(encoding="utf-8")
+        self.assertTrue(texto_md.startswith("<!-- grafo-neon -->"))
+        self.assertIn("```mermaid", texto_md)
+        self.assertIn("linkStyle 0 stroke:#cf222e", texto_md)  # o import que fecha o ciclo vem primeiro, em vermelho
+        self.assertIn("[ver o grafo completo](https://x/1)", texto_md)
+        self.assertIn("GrafoNeon.montar(", html.read_text(encoding="utf-8"))
 
 
 @unittest.skipUnless(shutil.which("node"), "precisa do Node.js")

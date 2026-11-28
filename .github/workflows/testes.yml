@@ -35,3 +35,22 @@ jobs:
           grafo-neon --version
           grafo-neon "$GITHUB_WORKSPACE/testes/fixtures/python" -o grafo.html
           test -s grafo.html
+
+  acao:
+    name: GitHub Action (compara com o commit anterior)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: grafo
+        uses: ./
+        with:
+          base: HEAD~1
+          comentar: "false"
+      - name: Saídas da action
+        run: |
+          echo "imports novos: ${{ steps.grafo.outputs.imports-novos }}"
+          echo "imports removidos: ${{ steps.grafo.outputs.imports-removidos }}"
+          echo "ciclos novos: ${{ steps.grafo.outputs.ciclos-novos }}"
+          test -n "${{ steps.grafo.outputs.imports-novos }}"

@@ -1,0 +1,265 @@
+"""grafo-neon comparar: o que mudou nas dependências entre duas versões do projeto.
+
+Pensado para pull requests: compara a base do PR com a versão atual e gera um relatório em
+Markdown (com um diagrama Mermaid, que o GitHub desenha dentro do comentário), um JSON e,
+se pedido, a página do grafo da versão atual.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+from . import analisar_pasta, gerar_html, montar_grafo, nomes_curtos
+from .grafo import ciclos
+
+MARCADOR = "<!-- grafo-neon -->"
+LIMITE_LISTA = 25
+LIMITE_MERMAID = 40
+
+
+# ---------------------------------------------------------------- git
+
+def git(*args, cwd) -> str:
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"git {' '.join(args)} falhou: {r.stderr.strip()}")
+    return r.stdout
+
+
+def raiz_git(pasta: Path) -> Path:
+    return Path(git("rev-parse", "--show-toplevel", cwd=pasta).strip()).resolve()
+
+
+def arquivos_do_git(topo: Path) -> set[str]:
+    """Arquivos rastreados e os novos ainda não ignorados: o que entraria num commit."""
+    saida = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=topo)
+    return {c for c in saida.split("\0") if c}
+
+
+def exportar(topo: Path, ref: str, destino: Path) -> None:
+    """Extrai a árvore de `ref` (commit, ramo ou tag) para `destino`, sem mexer na pasta de trabalho."""
+    destino.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.Popen(["git", "archive", "--format=tar", ref], cwd=topo,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
+            if hasattr(tarfile, "data_filter"):
+                tar.extractall(destino, filter="data")
+            else:  # Python sem o filtro: o git archive não gera caminhos fora da pasta
+                tar.extractall(destino)
+    except tarfile.TarError:
+        pass
+    erro = proc.stderr.read().decode(errors="replace")
+    if proc.wait() != 0:
+        raise SystemExit(f"Não consegui ler a versão {ref!r} do git: {erro.strip()}")
+
+
+# ---------------------------------------------------------------- comparação
+
+def por_caminho(analise: dict) -> dict:
+    """O grafo com caminhos no lugar de índices, para comparar versões diferentes."""
+    nos = analise["nos"]
+    arestas = {(nos[a]["caminho"], nos[b]["caminho"]): leve for (a, b), leve in analise["arestas"].items()}
+    return {
+        "arestas": arestas,
+        "ligados": {c for par in arestas for c in par},
+        "partes": {n["caminho"]: (n["partes"], n["sep"]) for n in nos},
+        "lidos": analise["lidos"],
+    }
+
+
+def grupos_de_ciclo(g: dict) -> list[dict]:
+    caminhos = sorted(g["ligados"])
+    idx = {c: i for i, c in enumerate(caminhos)}
+    r = ciclos(len(caminhos), [(idx[a], idx[b], leve) for (a, b), leve in g["arestas"].items()])
+    return [{"arquivos": sorted(caminhos[i] for i in gr["nos"]), "caminho": [caminhos[i] for i in gr["caminho"]]}
+            for gr in r["grupos"]]
+
+
+def comparar(antes: dict, depois: dict) -> dict:
+    ea, ed = antes["arestas"], depois["arestas"]
+    ca, cd = grupos_de_ciclo(antes), grupos_de_ciclo(depois)
+    # um ciclo é novo se o grupo dele não cabe em nenhum grupo da base (inclui ciclos que cresceram)
+    novos = [c for c in cd if not any(set(c["arquivos"]) <= set(x["arquivos"]) for x in ca)]
+    resolvidos = [c for c in ca if not any(set(c["arquivos"]) <= set(x["arquivos"]) for x in cd)]
+    grupo_de = {f: k for k, c in enumerate(cd) for f in c["arquivos"]}
+    novas = sorted(k for k in ed if k not in ea)
+    return {
+        "antes": {"arquivos": len(antes["ligados"]), "imports": len(ea), "ciclos": len(ca), "lidos": antes["lidos"]},
+        "depois": {"arquivos": len(depois["ligados"]), "imports": len(ed), "ciclos": len(cd), "lidos": depois["lidos"]},
+        "novas": [[a, b, 1] if ed[(a, b)] else [a, b] for a, b in novas],
+        "removidas": [[a, b, 1] if ea[(a, b)] else [a, b] for a, b in sorted(k for k in ea if k not in ed)],
+        "ciclos_novos": novos,
+        "ciclos_resolvidos": resolvidos,
+        # imports novos que ligam dois arquivos do mesmo ciclo novo: os que fecharam o ciclo
+        "fecham_ciclo": [[a, b] for a, b in novas
+                         if not ed[(a, b)] and a in grupo_de and grupo_de[a] == grupo_de.get(b)
+                         and any(cd[grupo_de[a]] is c for c in novos)],
+    }
+
+
+# ---------------------------------------------------------------- relatório
+
+def _rotulos(caminhos, *grafos):
+    caminhos = sorted(caminhos)
+    nos = []
+    for c in caminhos:
+        partes, sep = next((g["partes"][c] for g in grafos if c in g["partes"]), (Path(c).with_suffix("").parts, "/"))
+        nos.append({"caminho": c, "partes": list(partes), "sep": sep})
+    return dict(zip(caminhos, nomes_curtos(nos)))
+
+
+def mermaid(r: dict, rotulo: dict) -> str | None:
+    """Diagrama só com o que mudou: imports que fecham ciclo (vermelho), novos (verde) e removidos (tracejado)."""
+    fecham = {tuple(x) for x in r["fecham_ciclo"]}
+    itens = [(a, b, "ciclo") for a, b in sorted(fecham)]
+    itens += [(e[0], e[1], "nova") for e in r["novas"] if (e[0], e[1]) not in fecham]
+    itens += [(e[0], e[1], "removida") for e in r["removidas"]]
+    if not itens:
+        return None
+    ids: dict[str, str] = {}
+
+    def no(c):
+        if c not in ids:
+            ids[c] = f"n{len(ids)}"
+        nome = rotulo.get(c, c).replace('"', "#quot;").replace("<", "#lt;").replace(">", "#gt;")
+        return f'{ids[c]}["{nome}"]'
+
+    seta = {"ciclo": "==>", "nova": "-->", "removida": "-.->"}
+    estilo = {"ciclo": "stroke:#cf222e,stroke-width:3px", "nova": "stroke:#2da44e,stroke-width:2px",
+              "removida": "stroke:#8c959f,stroke-width:1px"}
+    linhas = ["```mermaid", "graph LR"]
+    usados = itens[:LIMITE_MERMAID]
+    for a, b, tipo in usados:
+        linhas.append(f"  {no(a)} {seta[tipo]} {no(b)}")
+    for k, (_, _, tipo) in enumerate(usados):
+        linhas.append(f"  linkStyle {k} {estilo[tipo]}")
+    linhas.append("```")
+    if len(itens) > LIMITE_MERMAID:
+        linhas.append(f"<sub>O diagrama mostra {LIMITE_MERMAID} de {len(itens)} mudanças.</sub>")
+    return "\n".join(linhas)
+
+
+def _lista(arestas, maximo=LIMITE_LISTA) -> str:
+    linhas = [f"- `{e[0]}` → `{e[1]}`" + (" <sub>(leve)</sub>" if len(e) > 2 else "") for e in arestas[:maximo]]
+    if len(arestas) > maximo:
+        linhas.append(f"- … e mais {len(arestas) - maximo}")
+    return "\n".join(linhas)
+
+
+def _plural(n, um, varios):
+    return f"{n} {um if n == 1 else varios}"
+
+
+def relatorio_markdown(r: dict, rotulo: dict, link: str | None = None, titulo: str | None = None) -> str:
+    a, d = r["antes"], r["depois"]
+    nn, nr, cn = len(r["novas"]), len(r["removidas"]), len(r["ciclos_novos"])
+    partes = [MARCADOR, f"## ⚡ Grafo neon{' · ' + titulo if titulo else ''}", ""]
+    if cn:
+        partes.append(f"🔴 **Esta mudança cria {_plural(cn, 'ciclo', 'ciclos')} de imports.** "
+                      "Em Python e JS isso pode quebrar a importação; em qualquer linguagem, aumenta o acoplamento.")
+    elif nn or nr:
+        partes.append(f"✅ **Nenhum ciclo novo.** {_plural(nn, 'import novo', 'imports novos')} e "
+                      f"{_plural(nr, 'removido', 'removidos')} entre arquivos do projeto.")
+    else:
+        partes.append("✅ **Nenhuma mudança nos imports entre arquivos do projeto.**")
+    if r["ciclos_resolvidos"]:
+        partes.append(f"\n🎉 Desfaz {_plural(len(r['ciclos_resolvidos']), 'ciclo', 'ciclos')} que existia{'m' if len(r['ciclos_resolvidos']) > 1 else ''} na base.")
+    partes += ["", "| | antes | depois |", "|---|---:|---:|",
+               f"| Arquivos com ligações | {a['arquivos']} | {d['arquivos']} |",
+               f"| Imports entre arquivos | {a['imports']} | {d['imports']} |",
+               f"| Grupos de imports circulares | {a['ciclos']} | {d['ciclos']} |"]
+    if cn:
+        partes += ["", "### Ciclos novos"]
+        for c in r["ciclos_novos"]:
+            partes.append(f"- **{len(c['arquivos'])} arquivos:** " + " → ".join(f"`{x}`" for x in c["caminho"]))
+        if r["fecham_ciclo"]:
+            partes += ["", "Imports novos que fecham o ciclo:", _lista(r["fecham_ciclo"])]
+    diagrama = mermaid(r, rotulo)
+    if diagrama:
+        partes += ["", "<details open><summary><b>Mapa da mudança</b> (verde: novo · tracejado: removido · vermelho: fecha ciclo)</summary>",
+                   "", diagrama, "", "</details>"]
+    if nn:
+        partes += ["", f"<details><summary><b>{_plural(nn, 'import novo', 'imports novos')}</b></summary>", "", _lista(r["novas"]), "", "</details>"]
+    if nr:
+        partes += ["", f"<details><summary><b>{_plural(nr, 'import removido', 'imports removidos')}</b></summary>", "", _lista(r["removidas"]), "", "</details>"]
+    rodape = "<sub>Gerado pelo [Grafo neon](https://github.com/Netero-mac/Grafo-neon)"
+    if link:
+        rodape += f" · [ver o grafo completo]({link})"
+    partes += ["", rodape + ". Imports leves (só de tipo, dentro de função ou implícitos) não contam como ciclo.</sub>", ""]
+    return "\n".join(partes)
+
+
+# ---------------------------------------------------------------- comando
+
+def principal(argv=None) -> int:
+    p = argparse.ArgumentParser(
+        prog="grafo-neon comparar",
+        description="Compara as dependências da versão atual com outra versão do git, como a base de um pull request.")
+    p.add_argument("pasta", nargs="?", default=".", help="pasta do projeto dentro de um repositório git (padrão: a atual)")
+    p.add_argument("--base", required=True, help="commit, ramo ou tag de comparação, como origin/main")
+    p.add_argument("--head", help="compara com outra versão do git em vez da pasta atual")
+    p.add_argument("--sem-testes", action="store_true", help="ignora pastas e arquivos de teste")
+    p.add_argument("--markdown", metavar="ARQUIVO", help="salva o relatório em Markdown (o texto do comentário no PR)")
+    p.add_argument("--json", metavar="ARQUIVO", help="salva o resultado em JSON")
+    p.add_argument("--html", metavar="ARQUIVO", help="salva a página do grafo da versão atual")
+    p.add_argument("--link", help='endereço para o link "ver o grafo completo" do relatório')
+    p.add_argument("--titulo", help="nome do projeto no relatório")
+    p.add_argument("--falhar-com-ciclo-novo", action="store_true", help="sai com código 1 se a mudança criar um ciclo de imports")
+    a = p.parse_args(argv)
+
+    pasta = Path(a.pasta).resolve()
+    if not pasta.is_dir():
+        raise SystemExit(f"Pasta não encontrada: {pasta}")
+    topo = raiz_git(pasta)
+    sub = pasta.relative_to(topo).as_posix()
+    sub = "" if sub == "." else sub
+    vazio = {"nos": [], "arestas": {}, "lidos": 0}
+
+    with tempfile.TemporaryDirectory(prefix="grafo-neon-") as tmp:
+        base_dir = Path(tmp) / "base"
+        exportar(topo, a.base, base_dir)
+        alvo = base_dir / sub if sub else base_dir
+        analise_antes = analisar_pasta(alvo, a.sem_testes) if alvo.is_dir() else vazio
+        if a.head:
+            head_dir = Path(tmp) / "head"
+            exportar(topo, a.head, head_dir)
+            raiz_depois = head_dir / sub if sub else head_dir
+            analise_depois = analisar_pasta(raiz_depois, a.sem_testes) if raiz_depois.is_dir() else vazio
+        else:
+            prefixo = sub + "/" if sub else ""
+            permitidos = {c[len(prefixo):] for c in arquivos_do_git(topo) if c.startswith(prefixo)}
+            raiz_depois = pasta
+            analise_depois = analisar_pasta(pasta, a.sem_testes, permitidos)
+
+        antes, depois = por_caminho(analise_antes), por_caminho(analise_depois)
+        r = comparar(antes, depois)
+        titulo = a.titulo or topo.name + (f"/{sub}" if sub else "")
+        envolvidos = {c for e in r["novas"] + r["removidas"] for c in e[:2]}
+        rotulo = _rotulos(envolvidos, depois, antes)
+        if a.markdown:
+            Path(a.markdown).write_text(relatorio_markdown(r, rotulo, a.link, titulo), encoding="utf-8")
+        if a.json:
+            Path(a.json).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
+        if a.html:
+            dados = montar_grafo(raiz_depois, a.sem_testes, 600, titulo, analise=analise_depois)
+            Path(a.html).parent.mkdir(parents=True, exist_ok=True)
+            Path(a.html).write_text(gerar_html(dados), encoding="utf-8")
+
+    cn = len(r["ciclos_novos"])
+    nn, nr = len(r["novas"]), len(r["removidas"])
+    print(f"{nn} {'import novo' if nn == 1 else 'imports novos'}, {nr} {'removido' if nr == 1 else 'removidos'}, "
+          f"{cn} {'ciclo novo' if cn == 1 else 'ciclos novos'} (base: {a.base})")
+    for c in r["ciclos_novos"]:
+        print("  ciclo: " + " -> ".join(c["caminho"]))
+    return 1 if a.falhar_com_ciclo_novo and cn else 0
+
+
+if __name__ == "__main__":
+    sys.exit(principal())

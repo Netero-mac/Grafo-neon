@@ -54,6 +54,51 @@ Quando o pacote estiver no PyPI, a instalação vira `pip install grafo-neon`. S
 
 O comando só usa a biblioteca padrão do Python (3.10+) e gera uma página HTML única que funciona offline.
 
+## GitHub Action: o Grafo neon em cada pull request
+
+A cada pull request, o Grafo neon comenta o que a mudança faz nas dependências:
+
+- imports novos e removidos;
+- ciclos criados ou desfeitos;
+- o import que fechou cada ciclo novo;
+- um mapa da mudança, que o GitHub desenha dentro do comentário.
+
+O comentário é um só e é atualizado a cada push. O grafo completo fica nos artefatos do job. Com `falhar-com-ciclo-novo`, o PR não passa se criar um ciclo.
+
+Para usar em qualquer repositório, crie `.github/workflows/grafo-neon.yml`:
+
+```yaml
+name: grafo-neon
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write   # para comentar no PR
+jobs:
+  dependencias:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Netero-mac/Grafo-neon@main
+        with:
+          falhar-com-ciclo-novo: "true"   # opcional
+```
+
+| Entrada | Padrão | Para que serve |
+|---|---|---|
+| `pasta` | `.` | pasta do projeto dentro do repositório |
+| `base` | base do PR | versão de comparação (commit, ramo ou tag) |
+| `ignorar-testes` | `true` | deixa testes de fora |
+| `falhar-com-ciclo-novo` | `false` | falha o job quando a mudança cria um ciclo |
+| `comentar` | `true` | comenta no PR; sem permissão (PR de fork), o relatório fica só no resumo do job |
+
+Saídas: `imports-novos`, `imports-removidos` e `ciclos-novos`.
+
+O mesmo relatório sai no terminal, comparando a pasta atual com outra versão do git:
+
+```bash
+grafo-neon comparar --base origin/main --markdown relatorio.md --falhar-com-ciclo-novo
+```
+
 ## Linguagens
 
 | Linguagem | O que conta como dependência |
@@ -146,8 +191,11 @@ index.html      página do site
 app.js          busca o repositório no GitHub e mostra o progresso
 analisador.js   acha os imports (Python, JS/TS, PHP, Kotlin/Java, Dart, Go, C/C++, C#, Rust)
 exemplo.json    grafo de exemplo mostrado na abertura (núcleo do pytest)
+action.yml      a GitHub Action (acao/comentar.sh cria ou atualiza o comentário no PR)
 grafo_neon/     pacote Python (comando grafo-neon) e os arquivos que o site também usa:
   __init__.py     analisadores em Python e geração da página
+  grafo.py        ciclos e alcance em Python, iguais aos do grafo.js
+  comparar.py     grafo-neon comparar: diferença entre versões e relatório do PR
   grafo.js        algoritmos de grafo sem tela (ciclos, raio-X)
   render.js       desenho neon em Canvas
   estilo.css      estilos

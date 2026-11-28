@@ -1,0 +1,117 @@
+name: Grafo neon
+description: Comenta em cada pull request o que mudou nas dependências entre os arquivos, com imports novos, removidos e ciclos.
+author: Netero-mac
+branding:
+  icon: zap
+  color: purple
+
+inputs:
+  pasta:
+    description: Pasta do projeto, relativa à raiz do repositório.
+    default: "."
+  base:
+    description: Versão de comparação (commit, ramo ou tag). Padrão é a base do pull request ou, fora de PR, o commit anterior ao push.
+    default: ""
+  ignorar-testes:
+    description: Deixa pastas e arquivos de teste de fora.
+    default: "true"
+  falhar-com-ciclo-novo:
+    description: Falha o job quando a mudança cria um ciclo de imports.
+    default: "false"
+  comentar:
+    description: Comenta no pull request. Precisa da permissão pull-requests write.
+    default: "true"
+  token:
+    description: Token usado para comentar.
+    default: ${{ github.token }}
+
+outputs:
+  imports-novos:
+    description: Quantos imports entre arquivos a mudança adiciona.
+    value: ${{ steps.comparar.outputs.imports-novos }}
+  imports-removidos:
+    description: Quantos imports entre arquivos a mudança remove.
+    value: ${{ steps.comparar.outputs.imports-removidos }}
+  ciclos-novos:
+    description: Quantos ciclos de imports a mudança cria.
+    value: ${{ steps.comparar.outputs.ciclos-novos }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Instalar o Grafo neon
+      shell: bash
+      run: python -m pip install --quiet --disable-pip-version-check "$GITHUB_ACTION_PATH"
+
+    - name: Comparar com a base
+      id: comparar
+      shell: bash
+      env:
+        PASTA: ${{ inputs.pasta }}
+        BASE: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+        IGNORAR_TESTES: ${{ inputs.ignorar-testes }}
+        FALHAR: ${{ inputs.falhar-com-ciclo-novo }}
+        LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        saida="$RUNNER_TEMP/grafo-neon"
+        mkdir -p "$saida"
+        if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+          BASE="HEAD~1"
+        fi
+        # o checkout padrão só traz o último commit: busca a base se ela não estiver aqui
+        if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+          git fetch --no-tags --depth=1 origin "$BASE" 2>/dev/null || git fetch --no-tags --deepen=1 origin 2>/dev/null || true
+        fi
+        if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+          echo "::warning title=Grafo neon::Não achei a versão de base ($BASE). Use actions/checkout com fetch-depth: 0 ou informe a entrada base."
+          echo "codigo=0" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        opcoes=()
+        [ "$IGNORAR_TESTES" = "true" ] && opcoes+=(--sem-testes)
+        [ "$FALHAR" = "true" ] && opcoes+=(--falhar-com-ciclo-novo)
+        set +e
+        grafo-neon comparar "$PASTA" --base "$BASE" "${opcoes[@]}" \
+          --markdown "$saida/relatorio.md" --json "$saida/resultado.json" --html "$saida/grafo.html" \
+          --link "$LINK" --titulo "$GITHUB_REPOSITORY"
+        codigo=$?
+        set -e
+        echo "codigo=$codigo" >> "$GITHUB_OUTPUT"
+        if [ -f "$saida/relatorio.md" ]; then
+          cat "$saida/relatorio.md" >> "$GITHUB_STEP_SUMMARY"
+          python - "$saida/resultado.json" >> "$GITHUB_OUTPUT" <<'PY'
+        import json, sys
+        r = json.load(open(sys.argv[1], encoding="utf-8"))
+        print(f"imports-novos={len(r['novas'])}")
+        print(f"imports-removidos={len(r['removidas'])}")
+        print(f"ciclos-novos={len(r['ciclos_novos'])}")
+        PY
+          echo "relatorio=$saida/relatorio.md" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Guardar o grafo completo
+      if: steps.comparar.outputs.relatorio != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: grafo-neon
+        path: ${{ runner.temp }}/grafo-neon/
+        if-no-files-found: ignore
+
+    - name: Comentar no pull request
+      if: github.event_name == 'pull_request' && inputs.comentar == 'true' && steps.comparar.outputs.relatorio != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PR: ${{ github.event.pull_request.number }}
+      run: bash "$GITHUB_ACTION_PATH/acao/comentar.sh" "${{ steps.comparar.outputs.relatorio }}" "$PR"
+
+    - name: Resultado
+      if: steps.comparar.outputs.codigo != '0'
+      shell: bash
+      run: |
+        echo "::error title=Grafo neon::Esta mudança cria um ciclo de imports. Veja o relatório no comentário ou no resumo do job."
+        exit 1

@@ -54,6 +54,51 @@ Once the package is on PyPI, installing becomes `pip install grafo-neon`. Withou
 
 The command uses only the Python standard library (3.10+) and writes a single HTML page that works offline.
 
+## GitHub Action: Grafo neon on every pull request
+
+On every pull request, Grafo neon comments on what the change does to the dependencies:
+
+- new and removed imports;
+- cycles created or broken;
+- the import that closed each new cycle;
+- a map of the change, which GitHub draws inside the comment.
+
+There is a single comment, updated on every push. The full graph is kept in the job's artifacts. With `falhar-com-ciclo-novo` (fail on new cycle), the PR doesn't pass if it creates a cycle.
+
+To use it in any repository, create `.github/workflows/grafo-neon.yml`:
+
+```yaml
+name: grafo-neon
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write   # to comment on the PR
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Netero-mac/Grafo-neon@main
+        with:
+          falhar-com-ciclo-novo: "true"   # optional
+```
+
+| Input | Default | What it does |
+|---|---|---|
+| `pasta` | `.` | project folder inside the repository |
+| `base` | PR base | version to compare with (commit, branch or tag) |
+| `ignorar-testes` | `true` | leaves tests out |
+| `falhar-com-ciclo-novo` | `false` | fails the job when the change creates a cycle |
+| `comentar` | `true` | comments on the PR; without permission (fork PRs), the report goes only to the job summary |
+
+Outputs: `imports-novos` (new imports), `imports-removidos` (removed imports) and `ciclos-novos` (new cycles).
+
+The same report is available in the terminal, comparing the current folder with another git version:
+
+```bash
+grafo-neon comparar --base origin/main --markdown report.md --falhar-com-ciclo-novo
+```
+
 ## Languages
 
 | Language | What counts as a dependency |
@@ -146,8 +191,11 @@ index.html      the site's page
 app.js          fetches the repository from GitHub and shows progress
 analisador.js   finds imports (Python, JS/TS, PHP, Kotlin/Java, Dart, Go, C/C++, C#, Rust)
 exemplo.json    example graph shown on first load (pytest's core)
+action.yml      the GitHub Action (acao/comentar.sh creates or updates the PR comment)
 grafo_neon/     Python package (the grafo-neon command) plus the files the site also uses:
   __init__.py     Python analyzers and page generation
+  grafo.py        cycles and reach in Python, the same as grafo.js
+  comparar.py     grafo-neon comparar: differences between versions and the PR report
   grafo.js        graph algorithms with no UI (cycles, X-ray)
   render.js       neon Canvas drawing
   estilo.css      styles

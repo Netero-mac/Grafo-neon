@@ -57,8 +57,9 @@ CONFIGS = {"pubspec.yaml", "go.mod", "Cargo.toml"}  # lidos para achar o nome do
 
 # ---------------------------------------------------------------- coleta
 
-def coletar(raiz: Path, sem_testes: bool):
-    """Devolve (arquivos de código [(caminho, linguagem)], arquivos de configuração [caminho])."""
+def coletar(raiz: Path, sem_testes: bool, permitidos=None):
+    """Devolve (arquivos de código [(caminho, linguagem)], arquivos de configuração [caminho]).
+    permitidos: conjunto opcional de caminhos relativos (com /) aceitos, por exemplo os que o git conhece."""
     achados, configs = [], []
     for pasta, subpastas, nomes in os.walk(raiz):
         subpastas[:] = sorted(
@@ -67,6 +68,8 @@ def coletar(raiz: Path, sem_testes: bool):
             and not (sem_testes and d in PASTAS_TESTE)
         )
         for nome in sorted(nomes):
+            if permitidos is not None and (Path(pasta) / nome).relative_to(raiz).as_posix() not in permitidos:
+                continue
             if nome in CONFIGS:
                 configs.append(Path(pasta) / nome)
             if nome.endswith((".blade.php", ".d.ts", ".min.js")):
@@ -710,8 +713,10 @@ def nomes_curtos(nos):
     return rot
 
 
-def montar_grafo(raiz: Path, sem_testes: bool, max_nos: int, titulo: str | None):
-    arquivos, configs = coletar(raiz, sem_testes)
+def analisar_pasta(raiz: Path, sem_testes: bool = False, permitidos=None) -> dict:
+    """Grafo completo da pasta, sem cortes: {"nos": [{caminho, ling, partes, sep}], "arestas": {(a, b): leve}, "lidos"}.
+    É a base do desenho e das verificações (comparar, regras, impacto)."""
+    arquivos, configs = coletar(raiz, sem_testes, permitidos)
     # mesma ordem do site (por caminho), para os empates "o primeiro vence" darem o mesmo resultado
     arquivos.sort(key=lambda x: x[0].relative_to(raiz).as_posix())
     configs.sort(key=lambda c: c.relative_to(raiz).as_posix())
@@ -724,6 +729,13 @@ def montar_grafo(raiz: Path, sem_testes: bool, max_nos: int, titulo: str | None)
         por_ling.setdefault(ling, []).append((i, arq, ler(arq)))
     for ling, itens in por_ling.items():
         ANALISADORES[ling](itens, raiz, nos, arestas, ctx)
+    return {"nos": nos, "arestas": arestas, "lidos": len(arquivos)}
+
+
+def montar_grafo(raiz: Path, sem_testes: bool, max_nos: int, titulo: str | None, analise: dict | None = None):
+    """Dados da página: o grafo cortado nos `max_nos` arquivos mais ligados, com nomes curtos."""
+    analise = analise or analisar_pasta(raiz, sem_testes)
+    nos, arestas = analise["nos"], analise["arestas"]
 
     grau = Counter()
     for a, b in arestas:
@@ -751,14 +763,30 @@ def montar_grafo(raiz: Path, sem_testes: bool, max_nos: int, titulo: str | None)
         "nos": [{"n": r, "c": n["caminho"], "l": n["ling"]} for r, n in zip(rotulos, nos_f)],
         "arestas": [[a, b, 1] if leve else [a, b] for a, b, leve in arestas_f],
         "ling": {NOME_LING[l]: c for l, c in Counter(n["ling"] for n in nos_f).most_common()},
-        "lidos": len(arquivos),
+        "lidos": analise["lidos"],
         "soltos": sorted(soltos)[:300],
         "nSoltos": len(soltos),
     }
 
 
+SUBCOMANDOS = {
+    "comparar": "compara com outra versão do git (para pull requests)",
+}
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="grafo-neon", description="Desenha as dependências de um repositório no estilo raio neon.")
+    """grafo-neon [pasta] desenha; grafo-neon <subcomando> ... roda uma verificação."""
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] == "comparar":
+        from .comparar import principal
+        sys.exit(principal(argv[1:]))
+    desenhar(argv)
+
+
+def desenhar(argv=None):
+    p = argparse.ArgumentParser(
+        prog="grafo-neon", description="Desenha as dependências de um repositório no estilo raio neon.",
+        epilog="Subcomandos: " + "; ".join(f"grafo-neon {k} ... ({v})" for k, v in SUBCOMANDOS.items()) + ". Use --help em cada um.")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     p.add_argument("repo", help="pasta do repositório")
     p.add_argument("-o", "--saida", default="grafo_neon.html", help="arquivo HTML de saída")
