@@ -97,6 +97,20 @@ G.raioX = function (N, arestas) {
   for (let i = 0; i < N; i++) afeta[i] = alcance(volta, i);
   return { puxa, afeta };
 };
+/** Quem depende (direta ou indiretamente) de algum arquivo de `origem`: Map nó → distância (1 = importa direto). */
+G.dependentes = function (N, arestas, origem) {
+  const volta = Array.from({ length: N }, () => []);
+  for (const [a, b] of arestas) if (a !== b) volta[b].push(a);
+  const dist = new Map(), fila = [...origem];
+  for (const i of origem) dist.set(i, 0);
+  for (let k = 0; k < fila.length; k++) {
+    const u = fila[k];
+    for (const v of volta[u]) if (!dist.has(v)) { dist.set(v, dist.get(u) + 1); fila.push(v); }
+  }
+  for (const i of origem) dist.delete(i);
+  return dist;
+};
+
 /* ------------------------------------------------------------ regras de arquitetura
    As mesmas do grafo_neon/regras.py: camadas por padrão de caminho, "ordem" de cima para baixo,
    regras "nao_pode_importar" / "so_pode_importar". Veja o README para o formato do grafo-neon.json. */

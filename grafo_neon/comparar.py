@@ -18,6 +18,7 @@ from pathlib import Path
 from . import analisar_pasta, gerar_html, montar_grafo, nomes_curtos
 from .grafo import ciclos
 from .regras import achar_config, avaliar, carregar
+from .impacto import calcular as calcular_impacto
 
 MARCADOR = "<!-- grafo-neon -->"
 LIMITE_LISTA = 25
@@ -200,6 +201,17 @@ def relatorio_markdown(r: dict, rotulo: dict, link: str | None = None, titulo: s
                f"| Grupos de imports circulares | {a['ciclos']} | {d['ciclos']} |"]
     if r["regras"] is not None:
         partes.append(f"| Imports que quebram as regras | {r['regras']['antes']} | {r['regras']['depois']} |")
+    imp = r.get("impacto")
+    if imp and imp["mudados"]:
+        nt = len(imp["testes"])
+        partes += ["", f"**Alcance:** {_plural(imp['mudados'], 'arquivo de código mudou', 'arquivos de código mudaram')}, e "
+                   f"{_plural(imp['afetados'], 'outro depende', 'outros dependem')} deles"
+                   + (f", incluindo {_plural(nt, 'teste', 'testes')}." if nt else ". Nenhum teste depende deles.")]
+        if nt:
+            lista_t = "\n".join(f"- `{c}`" for c in imp["testes"][:LIMITE_LISTA])
+            if nt > LIMITE_LISTA:
+                lista_t += f"\n- … e mais {nt - LIMITE_LISTA}"
+            partes += ["", f"<details><summary><b>Testes que dependem do que mudou</b></summary>", "", lista_t, "", "</details>"]
     if vn:
         partes += ["", "### Regras quebradas"]
         partes += [f"- `{v['de']}` → `{v['para']}`: {v['regra']}" for v in r["violacoes_novas"][:LIMITE_LISTA]]
@@ -271,10 +283,23 @@ def principal(argv=None) -> int:
             permitidos = {c[len(prefixo):] for c in arquivos_do_git(topo) if c.startswith(prefixo)}
             raiz_depois = pasta
             analise_depois = analisar_pasta(pasta, a.sem_testes, permitidos)
+        prefixo = sub + "/" if sub else ""
 
         antes, depois = por_caminho(analise_antes), por_caminho(analise_depois)
         arquivo = Path(a.regras) if a.regras else achar_config(raiz_depois)
         r = comparar(antes, depois, carregar(arquivo) if arquivo else None)
+        # alcance: quem depende dos arquivos que mudaram, com os testes incluídos (mesmo que o grafo os ignore)
+        if a.head:
+            mudou = git("diff", "--name-only", "-z", a.base, a.head, cwd=topo)
+        else:
+            mudou = git("diff", "--name-only", "-z", a.base, cwd=topo) + git("ls-files", "--others", "--exclude-standard", "-z", cwd=topo)
+        mudados = {c[len(prefixo):] for c in mudou.split("\0") if c and c.startswith(prefixo)}
+        analise_imp = analise_depois
+        if a.sem_testes and raiz_depois.is_dir():
+            analise_imp = analisar_pasta(raiz_depois, False, None if a.head else permitidos)
+        cam_imp = [n["caminho"] for n in analise_imp["nos"]]
+        imp = calcular_impacto(cam_imp, [(x, y, leve) for (x, y), leve in analise_imp["arestas"].items()], mudados & set(cam_imp))
+        r["impacto"] = {"mudados": len(imp["mudados"]), "afetados": len(imp["afetados"]), "testes": imp["testes"]}
         titulo = a.titulo or topo.name + (f"/{sub}" if sub else "")
         envolvidos = {c for e in r["novas"] + r["removidas"] for c in e[:2]} | {v[k] for v in r["violacoes_novas"] for k in ("de", "para")}
         rotulo = _rotulos(envolvidos, depois, antes)

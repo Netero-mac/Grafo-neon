@@ -783,6 +783,7 @@ def montar_grafo(raiz: Path, sem_testes: bool, max_nos: int, titulo: str | None,
 SUBCOMANDOS = {
     "comparar": "compara com outra versão do git (para pull requests)",
     "verificar": "confere as regras de arquitetura e os ciclos (para CI)",
+    "impacto": "lista o que pode ser afetado pelas mudanças e os testes para rodar",
 }
 
 
@@ -794,6 +795,9 @@ def main(argv=None):
         sys.exit(principal(argv[1:]))
     if argv and argv[0] == "verificar":
         from .verificar import principal
+        sys.exit(principal(argv[1:]))
+    if argv and argv[0] == "impacto":
+        from .impacto import principal
         sys.exit(principal(argv[1:]))
     desenhar(argv)
 
@@ -880,6 +884,7 @@ MODELO_HTML = r"""<!DOCTYPE html>
       <p class="fciclo" id="fCiclo" hidden></p>
       <h4>Importa</h4><div class="chips" id="fDeps"></div>
       <h4>É importado por</h4><div class="chips" id="fUsos"></div>
+      <h4 id="fAfetaTit">Se mudar, pode afetar</h4><div class="chips" id="fAfeta"></div>
     </div>
     <p class="leg">Cada fio é um import entre dois arquivos do projeto: quem importa fica acima, o que é importado fica abaixo. O raio branco é a maior cadeia de dependências. Fios <span class="nome-cor-ciclo">vermelhos</span> são imports circulares.<span id="legRegras" hidden> Fios tracejados quebram as regras de arquitetura.</span></p>
     <p class="cadeia" id="cadeia"></p>

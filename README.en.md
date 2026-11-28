@@ -136,6 +136,25 @@ grafo-neon verificar                       # uses grafo-neon.json in the current
 grafo-neon verificar --falhar-com-ciclo    # also fails on any cycle
 ```
 
+## Impact: what your change may break
+
+```bash
+grafo-neon impacto --desde main
+```
+
+The command lists the files that changed since your branch left `main`, including uncommitted work. It also shows every file that depends on them, from direct importers to the most distant ones, and the tests worth running. To run only those tests:
+
+```bash
+pytest $(grafo-neon impacto --desde main --so-testes --formato lista)
+```
+
+Outside a git repository, say what changed with `--arquivos app/models.py app/util.py`. `--formato json` returns everything for other tools.
+
+The same calculation shows up in two more places:
+
+- in the PR comment, with how many files depend on what changed and which tests;
+- on the site, in each file's card, under **Se mudar, pode afetar** (if it changes, it may affect).
+
 ## Languages
 
 | Language | What counts as a dependency |
@@ -235,6 +254,7 @@ grafo_neon/     Python package (the grafo-neon command) plus the files the site 
   comparar.py     grafo-neon comparar: differences between versions and the PR report
   regras.py       architecture rules (grafo-neon.json), the same as grafo.js
   verificar.py    grafo-neon verificar: rules and cycles, for CI and pre-commit
+  impacto.py      grafo-neon impacto: what depends on what changed, and the tests to run
   grafo.js        graph algorithms with no UI (cycles, X-ray)
   render.js       neon Canvas drawing
   estilo.css      styles

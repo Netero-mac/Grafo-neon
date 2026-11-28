@@ -726,6 +726,16 @@ G.montar = function (D) {
       || '<span class="vazio">nenhum</span>';
     $('fDeps').innerHTML = chips(out[i]);
     $('fUsos').innerHTML = chips(inn[i]);
+    const fa = $('fAfeta');
+    if (fa) {
+      // tudo o que depende deste arquivo, dos mais próximos aos mais distantes
+      const dist = G.dependentes(N, A, [i]);
+      const ordem = [...dist].sort((x, y) => x[1] - y[1] || grau(y[0]) - grau(x[0])).map(x => x[0]);
+      $('fAfetaTit').textContent = 'Se mudar, pode afetar (' + ordem.length + ')';
+      fa.innerHTML = ordem.slice(0, 30).map(k => '<button type="button" class="chip" data-i="' + k + '">' + esc(D.nos[k].n) +
+        (dist.get(k) > 1 ? ' <span class="dist">' + dist.get(k) + '</span>' : '') + '</button>').join('') +
+        (ordem.length > 30 ? '<span class="vazio">e mais ' + (ordem.length - 30) + '</span>' : '') || '<span class="vazio">nenhum</span>';
+    }
   }
   on(cv, 'click', ev => {
     const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;

@@ -1,5 +1,6 @@
 """Testes do pacote grafo_neon (linha de comando). Rode com: python -m unittest discover -s testes -v"""
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -235,6 +236,63 @@ class TestCompararRegras(unittest.TestCase):
             texto = md.read_text(encoding="utf-8")
             self.assertIn("quebra 1 regra de arquitetura", texto)
             self.assertIn("stroke:#bf8700", texto)
+
+
+@unittest.skipUnless(shutil.which("git"), "precisa do git")
+class TestImpacto(unittest.TestCase):
+    """grafo-neon impacto num ramo com uma mudança commitada e outra ainda não commitada."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name) / "repo"
+        shutil.copytree(FIXTURES / "python", self.repo)
+        testes = self.repo / "tests"
+        testes.mkdir()
+        (testes / "test_util.py").write_text("from app import util\n")
+        (testes / "test_rodar.py").write_text("from scripts import rodar\n")
+        (testes / "test_nada.py").write_text("x = 1\n")
+        _git(self.repo, "init", "-q", "-b", "main")
+        _git(self.repo, "add", "-A")
+        _git(self.repo, "commit", "-qm", "base")
+        _git(self.repo, "checkout", "-qb", "mudanca")
+        (self.repo / "app" / "json.py").write_text("def carregar():\n    return {\"versao\": 2}\n")
+        _git(self.repo, "commit", "-qam", "muda json")
+        with open(self.repo / "scripts" / "util_local.py", "a") as f:
+            f.write("# ainda não commitado\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def rodar(self, *args, cwd=None):
+        env = dict(os.environ, PYTHONPATH=str(RAIZ))
+        return subprocess.run([sys.executable, "-m", "grafo_neon", "impacto", *args], capture_output=True, text=True,
+                              cwd=cwd or RAIZ, env=env)
+
+    def test_afetados_e_testes(self):
+        r = self.rodar(str(self.repo), "--desde", "main", "--formato", "json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        res = json.loads(r.stdout)
+        self.assertEqual(res["mudados"], ["app/json.py", "scripts/util_local.py"])
+        dist = {x["caminho"]: x["distancia"] for x in res["afetados"]}
+        self.assertEqual((dist["app/util.py"], dist["scripts/rodar.py"], dist["tests/test_util.py"]), (1, 1, 2))
+        self.assertNotIn("tests/test_nada.py", dist)
+        self.assertEqual(res["testes"], ["tests/test_rodar.py", "tests/test_util.py"])
+
+    def test_lista_de_testes_para_o_pytest(self):
+        r = self.rodar("--desde", "main", "--so-testes", "--formato", "lista", cwd=self.repo)
+        self.assertEqual(r.stdout.split(), ["tests/test_rodar.py", "tests/test_util.py"])
+
+    def test_sem_git_usa_lista_de_arquivos(self):
+        r = self.rodar(str(FIXTURES / "python"), "--arquivos", "app/json.py", "--formato", "json")
+        self.assertEqual([x["caminho"] for x in json.loads(r.stdout)["afetados"]][:1], ["app/util.py"])
+
+    def test_alcance_no_relatorio_do_pr_mesmo_ignorando_testes(self):
+        saida = Path(self.tmp.name) / "r.json"
+        r = subprocess.run([sys.executable, "-m", "grafo_neon", "comparar", str(self.repo), "--base", "main",
+                            "--sem-testes", "--json", str(saida)], capture_output=True, text=True, cwd=RAIZ)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        imp = json.loads(saida.read_text(encoding="utf-8"))["impacto"]
+        self.assertEqual((imp["mudados"], imp["testes"]), (2, ["tests/test_rodar.py", "tests/test_util.py"]))
 
 
 @unittest.skipUnless(shutil.which("node"), "precisa do Node.js")

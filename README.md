@@ -136,6 +136,25 @@ grafo-neon verificar                       # usa o grafo-neon.json da pasta atua
 grafo-neon verificar --falhar-com-ciclo    # também falha com qualquer ciclo
 ```
 
+## Impacto: o que a sua mudança pode quebrar
+
+```bash
+grafo-neon impacto --desde main
+```
+
+O comando lista os arquivos que mudaram desde que o seu ramo saiu do `main`, incluindo o que ainda não foi commitado. Mostra também todos os que dependem deles, dos que importam direto aos mais distantes, e os testes que vale rodar. Para rodar só esses testes:
+
+```bash
+pytest $(grafo-neon impacto --desde main --so-testes --formato lista)
+```
+
+Fora de um repositório git, diga o que mudou com `--arquivos app/models.py app/util.py`. `--formato json` devolve tudo para outras ferramentas.
+
+O mesmo cálculo aparece em mais dois lugares:
+
+- no comentário do PR, com quantos arquivos dependem do que mudou e quais testes;
+- no site, na ficha de cada arquivo, em **Se mudar, pode afetar**.
+
 ## Linguagens
 
 | Linguagem | O que conta como dependência |
@@ -235,6 +254,7 @@ grafo_neon/     pacote Python (comando grafo-neon) e os arquivos que o site tamb
   comparar.py     grafo-neon comparar: diferença entre versões e relatório do PR
   regras.py       regras de arquitetura (grafo-neon.json), iguais às do grafo.js
   verificar.py    grafo-neon verificar: regras e ciclos, para CI e pre-commit
+  impacto.py      grafo-neon impacto: o que depende do que mudou e os testes para rodar
   grafo.js        algoritmos de grafo sem tela (ciclos, raio-X)
   render.js       desenho neon em Canvas
   estilo.css      estilos

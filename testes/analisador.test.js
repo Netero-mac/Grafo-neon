@@ -98,6 +98,13 @@ test('raio-X: quanto cada arquivo puxa e quantos dependem dele', () => {
   assert.deepEqual([...comLeve.puxa], [2, 2, 2]);
 });
 
+test('dependentes: quem é afetado por uma mudança, com a distância', () => {
+  // igual ao teste do grafo.py: 0→1→2 e 3→1; mudar o 2 afeta 1 (direto), 0 e 3 (2 passos)
+  const d = G.dependentes(5, [[0, 1], [1, 2], [3, 1]], [2]);
+  assert.deepEqual([...d].sort((x, y) => x[0] - y[0]), [[0, 2], [1, 1], [3, 2]]);
+  assert.equal(G.dependentes(3, [[0, 1, 1]], [1]).get(0), 1);   // leves também contam
+});
+
 test('linguagem: ignora pastas de dependências, gerados e testes', () => {
   assert.equal(G.linguagem('src/app.py', false), 'python');
   assert.equal(G.linguagem('node_modules/x/index.js', false), null);
