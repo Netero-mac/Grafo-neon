@@ -66,6 +66,15 @@ button:disabled{opacity:.55;cursor:progress}
 .opcoes label{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
 .exemplos{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .ex{min-height:36px;font-size:13px;padding:0 12px;border-radius:999px;background:transparent;border-color:var(--tubo-lav);box-shadow:none}
+.caixa-token{margin-top:6px;font-size:14px;color:var(--dim)}
+.caixa-token summary{cursor:pointer;min-height:36px;display:inline-flex;align-items:center;gap:6px;color:var(--lav)}
+.caixa-token summary:hover{color:var(--mag);text-shadow:0 0 8px var(--b3)}
+.token-corpo{margin-top:8px;padding:14px 16px;border-radius:14px;border:1px solid var(--tubo-lav);background:var(--vidro);box-shadow:inset 0 0 20px var(--b1)}
+.token-corpo label{display:block;margin-bottom:6px;color:var(--ink)}
+.linha-token{display:flex;flex-wrap:wrap;gap:8px}
+.linha-token input{flex:1 1 220px}
+.token-corpo .lembrar{display:flex;align-items:center;gap:8px;min-height:44px;margin:4px 0 0;color:var(--dim);cursor:pointer}
+.token-corpo p{margin:6px 0 0;font-size:13px;line-height:1.6}
 .status{min-height:1.55em;margin:12px 0 0;font-size:14px;color:var(--dim)}
 .status.erro{color:#ff9a9a;text-shadow:0 0 10px rgba(255,80,80,.35)}
 .status.ok{color:color-mix(in srgb,var(--mag) 35%,#fff);text-shadow:0 0 10px var(--b2)}

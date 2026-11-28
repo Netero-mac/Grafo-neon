@@ -28,6 +28,8 @@ After drawing, the page address becomes a shareable link, for example `…/Grafo
 
 Tests are left out by default. Uncheck **Ignorar testes** (Ignore tests) to include them.
 
+**Private repository:** open **Repositório privado? Use um token** (private repository? use a token) and paste a read-only *fine-grained* token. To create one, go to [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens/new), pick the repositories and grant **Contents: Read-only**. The token stays in your browser only (for the session, or saved if you check **Lembrar**, remember) and is sent only to `api.github.com`. It also raises the limit to 5,000 requests per hour.
+
 ### Colors and images
 
 Below the drawing you can pick a palette (**Neon**, **Ouro** = gold, **Gelo** = ice, **Brasa** = ember) and download a PNG with **Baixar imagem**:
@@ -216,7 +218,7 @@ Everything runs in the browser. There is no server, and nothing is sent anywhere
 
 ## Limits
 
-- Without signing in, the GitHub API allows **60 requests per hour** per IP address, and each repository uses 2.
+- Without a token, the GitHub API allows **60 requests per hour** per IP address, and each repository uses 2. With a token, it's 5,000 per hour, and each file read uses 1.
 - The site reads up to 1,500 code files and draws up to 600. For huge repositories, point to a folder (`…/tree/main/src`).
 - Imports built at runtime (`importlib`, `require(variable)`, Laravel routes written as strings) don't show up.
 - In Go, Kotlin/Java, C# and PHP, names from the same package or namespace are matched as text, so there may be a few extra links. These links are light and don't count toward cycles.

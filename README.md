@@ -28,6 +28,8 @@ Depois de desenhar, o endereço da página vira um link que você pode compartil
 
 Os testes ficam de fora por padrão. Desmarque **Ignorar testes** para incluí-los.
 
+**Repositório privado:** abra **Repositório privado? Use um token** e cole um token *fine-grained* só de leitura. Para criar, em [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens/new) escolha os repositórios e dê **Contents: Read-only**. O token fica só no seu navegador (na sessão, ou guardado se você marcar **Lembrar**) e vai apenas para `api.github.com`. Com ele, o limite também sobe para 5.000 consultas por hora.
+
 ### Cores e imagens
 
 Abaixo do desenho dá para escolher a paleta (**Neon**, **Ouro**, **Gelo** ou **Brasa**) e baixar um PNG:
@@ -216,7 +218,7 @@ Tudo roda no navegador. Não existe servidor, e nada é enviado para lugar nenhu
 
 ## Limites
 
-- Sem login, a API do GitHub permite **60 consultas por hora** por endereço IP, e cada repositório gasta 2.
+- Sem token, a API do GitHub permite **60 consultas por hora** por endereço IP, e cada repositório gasta 2. Com token, são 5.000 por hora, e cada arquivo lido gasta 1.
 - O site lê até 1.500 arquivos de código e desenha até 600. Em repositórios enormes, aponte para uma pasta (`…/tree/main/src`).
 - Imports montados em tempo de execução (`importlib`, `require(variavel)`, rotas do Laravel em texto) não aparecem.
 - Em Go, Kotlin/Java, C# e PHP, nomes do mesmo pacote ou namespace são reconhecidos por texto, então pode haver alguma ligação a mais. Essas ligações são leves e não entram nos ciclos.

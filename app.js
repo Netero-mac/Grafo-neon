@@ -1,6 +1,7 @@
-/* Grafo neon — site: lê um repositório público do GitHub direto do navegador.
+/* Grafo neon — site: lê um repositório do GitHub direto do navegador.
    1) lista os arquivos pela API do GitHub (2 consultas); se o limite estourar, usa o jsDelivr;
    2) baixa os arquivos de código do raw.githubusercontent.com (ou do jsDelivr);
+      com um token, tudo vai pela API (repositórios privados e 5.000 consultas por hora);
    3) liga os imports com analisador.js e desenha com render.js. */
 (function () {
 'use strict';
@@ -32,10 +33,31 @@ function lerLink(txt) {
   return { dono: m[1], repo: m[2], ramo: m[3] ? dec(m[3]) : '', pasta: m[4] ? dec(m[4]).replace(/^\/+|\/+$/g, '') : '' };
 }
 
-async function pedir(url, comoJson) {
+/* ---------- token opcional (repositórios privados) ----------
+   Fica só neste navegador: na sessão, ou guardado se a pessoa pedir. Só vai para api.github.com. */
+const CHAVE_TOKEN = 'grafo-neon-token';
+const token = () => ($('token') ? $('token').value.trim() : '');
+function guardarToken() {
+  const t = token(), lembrar = $('lembrarToken') && $('lembrarToken').checked;
+  try {
+    if (t) sessionStorage.setItem(CHAVE_TOKEN, t); else sessionStorage.removeItem(CHAVE_TOKEN);
+    if (t && lembrar) localStorage.setItem(CHAVE_TOKEN, t); else localStorage.removeItem(CHAVE_TOKEN);
+  } catch (e) { /* sem armazenamento: o token vale só enquanto a página estiver aberta */ }
+}
+function carregarToken() {
+  let t = '', lembrado = false;
+  try { lembrado = !!localStorage.getItem(CHAVE_TOKEN); t = sessionStorage.getItem(CHAVE_TOKEN) || localStorage.getItem(CHAVE_TOKEN) || ''; } catch (e) { /* sem armazenamento */ }
+  if (!t || !$('token')) return;
+  $('token').value = t;
+  $('lembrarToken').checked = lembrado;
+  $('caixaToken').open = true;
+}
+const cabecalhosApi = () => (token() ? { Authorization: 'Bearer ' + token(), Accept: 'application/vnd.github+json' } : {});
+
+async function pedir(url, comoJson, cabecalhos) {
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 25000);
   try {
-    const r = await fetch(url, { signal: ctl.signal });
+    const r = await fetch(url, { signal: ctl.signal, headers: cabecalhos || {} });
     return { r, dados: r.ok ? (comoJson ? await r.json() : await r.text()) : null };
   } finally { clearTimeout(tm); }
 }
@@ -44,15 +66,19 @@ async function pedir(url, comoJson) {
 async function listarPelaApi(ref) {
   const api = 'https://api.github.com/repos/' + ref.dono + '/' + ref.repo;
   let ramo = ref.ramo;
+  const comToken = !!token();
+  const naoAchei = comToken ? 'Não achei esse repositório, ou o token não tem acesso a ele.' : 'Não achei esse repositório. Confira o nome e se ele é público (para privados, use um token).';
   if (!ramo) {
-    const { r, dados } = await pedir(api, true);
-    if (r.status === 404) throw new Aviso('Não achei esse repositório. Confira o nome e se ele é público.');
+    const { r, dados } = await pedir(api, true, cabecalhosApi());
+    if (r.status === 401) throw new Aviso('O GitHub recusou o token: ele está errado ou expirou.');
+    if (r.status === 404) throw new Aviso(naoAchei);
     if (!r.ok) throw new Limite(String(r.status));
     ramo = dados.default_branch; ref.dono = dados.owner.login; ref.repo = dados.name;
   }
-  const { r, dados } = await pedir(api + '/git/trees/' + encodeURIComponent(ramo) + '?recursive=1', true);
+  const { r, dados } = await pedir(api + '/git/trees/' + encodeURIComponent(ramo) + '?recursive=1', true, cabecalhosApi());
+  if (r.status === 401) throw new Aviso('O GitHub recusou o token: ele está errado ou expirou.');
   if (r.status === 404 || r.status === 422) {
-    throw new Aviso(ref.ramo ? 'Não achei o ramo "' + ramo + '" nesse repositório.' : 'Não achei esse repositório. Confira o nome e se ele é público.');
+    throw new Aviso(ref.ramo ? 'Não achei o ramo "' + ramo + '" nesse repositório.' : naoAchei);
   }
   if (r.status === 409) throw new Aviso('Esse repositório ainda está vazio.');
   if (!r.ok) throw new Limite(String(r.status));
@@ -78,6 +104,7 @@ async function listarPeloJsdelivr(ref) {
 async function listar(ref) {
   try { return await listarPelaApi(ref); } catch (e) {
     if (e instanceof Aviso) throw e;
+    if (token()) throw new Aviso('A API do GitHub não respondeu (' + ((e && e.message) || e) + '). Com token, o limite é de 5.000 consultas por hora; tente de novo daqui a pouco.');
     status('A API do GitHub não respondeu (talvez o limite de 60 consultas por hora). Tentando pelo jsDelivr…');
     const via = await listarPeloJsdelivr(ref);
     if (via) return via;
@@ -89,12 +116,21 @@ async function listar(ref) {
 async function baixar(ref, ramo, lista, aoAvancar) {
   const urlRaw = c => 'https://raw.githubusercontent.com/' + ref.dono + '/' + ref.repo + '/' + enc(ramo) + '/' + enc(c);
   const urlCdn = c => 'https://cdn.jsdelivr.net/gh/' + ref.dono + '/' + ref.repo + '@' + enc(ramo) + '/' + enc(c);
+  // com token, o conteúdo vem da própria API (funciona em repositório privado); sem token, do raw e do jsDelivr
+  const urlApi = c => 'https://api.github.com/repos/' + ref.dono + '/' + ref.repo + '/contents/' + enc(c) + '?ref=' + encodeURIComponent(ramo);
+  const comToken = !!token(), cabRaw = { Authorization: 'Bearer ' + token(), Accept: 'application/vnd.github.raw+json' };
   const fila = lista.slice(), res = [];
   let preferirCdn = false, feitos = 0, falhas = 0;
   async function trabalhador() {
     while (fila.length) {
       const a = fila.shift();
       let texto = null;
+      if (comToken) {
+        try { const { r, dados } = await pedir(urlApi(a.caminho), false, cabRaw); if (r.ok) texto = dados; } catch (e) { /* conta como falha */ }
+        if (texto === null) falhas++; else res.push({ caminho: a.caminho, texto });
+        aoAvancar(++feitos, lista.length);
+        continue;
+      }
       for (const cdn of preferirCdn ? [true] : [false, true]) {
         try {
           const { r, dados } = await pedir(cdn ? urlCdn(a.caminho) : urlRaw(a.caminho), false);
@@ -116,6 +152,7 @@ async function desenhar(ref) {
   if (ocupado) return;
   ocupado = true; $('ir').disabled = true; barra(0);
   const semTestes = $('semTestes').checked;
+  guardarToken();
   try {
     status('Lendo a lista de arquivos de ' + ref.dono + '/' + ref.repo + '…');
     const lista = await listar(ref);
@@ -206,6 +243,11 @@ document.querySelectorAll('.ex').forEach(b => b.addEventListener('click', () => 
   desenhar(lerLink(b.dataset.r));
 }));
 
+carregarToken();
+if ($('esquecerToken')) $('esquecerToken').addEventListener('click', () => {
+  $('token').value = ''; $('lembrarToken').checked = false; guardarToken();
+  status('Token apagado deste navegador.');
+});
 const q = new URLSearchParams(location.search), ref = q.get('repo') && lerLink(q.get('repo'));
 if (ref) {
   if (q.get('ramo')) ref.ramo = q.get('ramo');

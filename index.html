@@ -16,7 +16,7 @@
 <body>
 <header class="topo">
   <h1 class="marca"><svg class="raio" viewBox="0 0 16 24" aria-hidden="true"><path d="M10 0 1 13.5h6L5 24l10-14.5H9L12 0z"/></svg>Grafo <span>neon</span></h1>
-  <p class="sub">Cole o link de um repositório público do GitHub e veja os imports entre os arquivos virarem um raio.</p>
+  <p class="sub">Cole o link de um repositório do GitHub e veja os imports entre os arquivos virarem um raio.</p>
   <form id="formRepo" autocomplete="off">
     <input id="link" placeholder="github.com/dono/repo" inputmode="url" autocapitalize="off" spellcheck="false" aria-label="Link do repositório no GitHub">
     <button type="submit" id="ir" class="forte"><svg class="raio" viewBox="0 0 16 24" aria-hidden="true"><path d="M10 0 1 13.5h6L5 24l10-14.5H9L12 0z"/></svg>Desenhar</button>
@@ -29,6 +29,18 @@
       <button type="button" class="ex" data-r="Netero-mac/grao">Netero-mac/grao</button>
     </span>
   </div>
+  <details class="caixa-token" id="caixaToken">
+    <summary>Repositório privado? Use um token</summary>
+    <div class="token-corpo">
+      <label for="token">Token do GitHub</label>
+      <div class="linha-token">
+        <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+        <button type="button" id="esquecerToken">Esquecer</button>
+      </div>
+      <label class="lembrar"><input type="checkbox" id="lembrarToken"> Lembrar neste navegador</label>
+      <p>Crie um token <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained</a> só de leitura: em <b>Repository access</b>, escolha os repositórios, e em <b>Permissions</b>, dê <b>Contents: Read-only</b>. O token fica só neste navegador e vai apenas para api.github.com. Com ele, o limite sobe de 60 para 5.000 consultas por hora.</p>
+    </div>
+  </details>
   <p class="status" id="status" role="status" aria-live="polite"></p>
   <div class="barra" id="barra" hidden><i id="barraFill"></i></div>
 </header>
