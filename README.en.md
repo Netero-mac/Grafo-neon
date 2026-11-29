@@ -44,13 +44,25 @@ As on GitHub, the comparison starts from the common ancestor of both branches: w
 
 ### How the page is laid out
 
-On a computer, the drawing sits in the middle of the screen and the controls sit in the corners: the link at the top left, the palette at the top right, the project name at the bottom left, and search and image download at the bottom right. The selected file's card shows up to the right of the drawing. On a phone, everything is in a single column.
+The top holds only the link field, the four colors and the **Ajustes** (settings) button. **Ajustes** has the less used options: ignore tests, draw with another shape, download the image and the token for private repositories.
 
-Below the drawing are the project readings (**O que mudou**, **Ciclos**, **Regras**, **Raio-X** and **Roteiro**), side by side: swipe sideways, drag with the mouse or tap the tabs. Each tab shows that reading's count, and the title lights up when the reading comes into view.
+Everything else is split into categories, and only one shows at a time:
 
-### Colors and images
+| Category | What it shows |
+|---|---|
+| **Mudanças** (changes) | what a pull request or comparison changes (only in those cases) |
+| **Arquivo** (file) | search and the selected file's card; opens by itself when you tap a file |
+| **Alertas** (alerts) | circular imports, broken architecture rules and possible dead code, with a counter |
+| **Raio-X** (X-ray) | longest chain, most critical and most dependent files |
+| **Roteiro** (reading guide) | the order to read the project |
 
-You can pick a palette (**Neon**, **Ouro** = gold, **Gelo** = ice, **Brasa** = ember) and download a PNG with **Baixar imagem**:
+On a computer, the drawing stays put on the left while the categories scroll on the right. On a phone, the categories sit below the drawing.
+
+### Colors and effects
+
+Each color has a subtle effect on the page: **Neon** flickers and throws sparks, **Ouro** (gold) glitters, **Gelo** (ice) snows and **Brasa** (ember) sends embers floating up. The effects stop when the system's "reduce motion" setting is on.
+
+In **Ajustes**, you can download a PNG with **Baixar imagem**:
 
 | Format | Size |
 |---|---|
@@ -197,7 +209,7 @@ Only links **between files of the project itself** are included. External librar
 
 ## Circular imports
 
-When a group of files imports each other in a circle (A imports B, which imports C, which imports A), that group's strands turn **red**. The panel lists each group with an example cycle, and the **Destacar ciclos** (Highlight cycles) button dims the rest of the drawing.
+When a group of files imports each other in a circle (A imports B, which imports C, which imports A), that group's strands turn **red**. In the **Alertas** (alerts) category, the list shows each group with an example cycle, and the **Destacar ciclos** (Highlight cycles) button dims the rest of the drawing.
 
 Only imports that run at load time count. Left out are:
 
@@ -223,7 +235,7 @@ Each file's card shows the same numbers: how many files it imports and how many 
 
 ## Possible dead code
 
-The X-ray lists files that **nobody imports** and that **don't look like an entry point**. They are often leftovers from a refactor that can be deleted.
+The **Alertas** (alerts) category lists files that **nobody imports** and that **don't look like an entry point**. They are often leftovers from a refactor that can be deleted.
 
 Not on the list:
 

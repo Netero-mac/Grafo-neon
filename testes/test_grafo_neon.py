@@ -146,7 +146,7 @@ class TestPagina(unittest.TestCase):
     def test_paginas_tem_os_elementos_do_desenho(self):
         # o site e a página do script usam o mesmo render.js: os dois precisam de todos os ids que ele procura
         usados = set(re.findall(r"\$\('([A-Za-z]+)'\)", (RAIZ / "grafo_neon" / "render.js").read_text(encoding="utf-8")))
-        usados |= {"trilho", "abas"}
+        usados |= {"categorias", "ambiente"}
         for nome, pagina in [("index.html", (RAIZ / "index.html").read_text(encoding="utf-8")), ("modelo", grafo_neon.MODELO_HTML)]:
             with self.subTest(pagina=nome):
                 self.assertEqual(usados - set(re.findall(r'id="([^"]+)"', pagina)), set())

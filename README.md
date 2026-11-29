@@ -44,13 +44,25 @@ Como no GitHub, a comparação parte do ancestral comum dos dois ramos: o que mu
 
 ### Como a página é organizada
 
-No computador, o desenho fica no centro da tela e os controles ficam nos cantos: o link em cima à esquerda, a paleta em cima à direita, o nome do projeto embaixo à esquerda, e a busca e a imagem embaixo à direita. A ficha do arquivo escolhido aparece à direita do desenho. No celular, tudo fica numa coluna só.
+Em cima ficam só o campo do link, as quatro cores e o botão **Ajustes**. Em **Ajustes** estão as opções menos usadas: ignorar testes, desenhar com outra forma, baixar a imagem e o token para repositório privado.
 
-Abaixo do desenho ficam as leituras do projeto (**O que mudou**, **Ciclos**, **Regras**, **Raio-X** e **Roteiro**), lado a lado: deslize para os lados, arraste com o mouse ou toque nas abas. Cada aba mostra a contagem daquela leitura, e o título acende quando a leitura aparece na tela.
+O resto fica dividido em categorias, e só uma aparece por vez:
 
-### Cores e imagens
+| Categoria | O que mostra |
+|---|---|
+| **Mudanças** | o que um pull request ou uma comparação muda (só aparece nesses casos) |
+| **Arquivo** | a busca e a ficha do arquivo escolhido; abre sozinha quando você toca num arquivo |
+| **Alertas** | imports circulares, regras de arquitetura quebradas e possível código morto, com um contador |
+| **Raio-X** | maior cadeia, arquivos mais críticos e mais dependentes |
+| **Roteiro** | a ordem de leitura do projeto |
 
-Dá para escolher a paleta (**Neon**, **Ouro**, **Gelo** ou **Brasa**) e baixar um PNG:
+No computador, o desenho fica parado à esquerda enquanto as categorias rolam à direita. No celular, as categorias ficam embaixo do desenho.
+
+### Cores e efeitos
+
+Cada cor tem um efeito discreto na página: **Neon** pisca e solta faíscas, **Ouro** brilha como purpurina, **Gelo** neva e **Brasa** solta brasas que sobem. Os efeitos param se o sistema estiver com "reduzir movimento" ligado.
+
+Em **Ajustes**, dá para baixar um PNG:
 
 | Formato | Tamanho |
 |---|---|
@@ -197,7 +209,7 @@ Só entram ligações **entre arquivos do próprio projeto**. Bibliotecas extern
 
 ## Imports circulares
 
-Quando um grupo de arquivos se importa em círculo (A importa B, que importa C, que importa A), os fios desse grupo ficam **vermelhos**. O painel lista cada grupo com um ciclo de exemplo, e o botão **Destacar ciclos** apaga o resto do desenho.
+Quando um grupo de arquivos se importa em círculo (A importa B, que importa C, que importa A), os fios desse grupo ficam **vermelhos**. Na categoria **Alertas**, a lista mostra cada grupo com um ciclo de exemplo, e o botão **Destacar ciclos** apaga o resto do desenho.
 
 Só contam os imports que rodam no carregamento. Ficam de fora:
 
@@ -223,7 +235,7 @@ A ficha de cada arquivo também mostra esses números: quantos ele importa e por
 
 ## Possível código morto
 
-O Raio-X lista os arquivos que **ninguém importa** e que **não parecem ponto de entrada**. Muitas vezes são sobras de uma refatoração que dá para apagar.
+A categoria **Alertas** lista os arquivos que **ninguém importa** e que **não parecem ponto de entrada**. Muitas vezes são sobras de uma refatoração que dá para apagar.
 
 Não entram na lista:
 

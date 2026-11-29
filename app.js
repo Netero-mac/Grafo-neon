@@ -340,7 +340,7 @@ async function exemplo(avisar) {
     const D = await r.json();
     if (atual) return;
     atual = G.montar(D);
-    if (avisar !== false) status('Exemplo: o núcleo do pytest. Cole um link acima para desenhar outro projeto.');
+    if (avisar !== false) status('Exemplo: o núcleo do pytest. Cole o link de um repositório ou de um pull request para desenhar outro.');
   } catch (e) {
     vazio('Cole o link de um repositório público para começar.');
   }

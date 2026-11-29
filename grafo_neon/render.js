@@ -39,6 +39,9 @@ try {
   paletaNome = PALETAS[daUrl] ? daUrl : PALETAS[salva] ? salva : 'neon';
 } catch (e) { /* sem acesso ao armazenamento */ }
 function aplicarCss(P) {
+  const nome = Object.keys(PALETAS).find(k => PALETAS[k] === P) || 'neon';
+  document.documentElement.dataset.paleta = nome;
+  if (G.ambiente) G.ambiente(nome);
   const r = document.documentElement.style;
   r.setProperty('--mag', P.css.mag); r.setProperty('--lav', P.css.lav); r.setProperty('--alerta', P.ciclo); r.setProperty('--regra', P.regra); r.setProperty('--novo', P.novo);
   document.querySelectorAll('.nome-cor-ciclo').forEach(el => { el.textContent = P.cicloNome; });
@@ -183,9 +186,9 @@ G.montar = function (D) {
   const mortos = new Set((D.semUso || []).map(c => indice.get(c)).filter(i => i !== undefined));
   // no computador o palco inteiro cabe na tela: volta para o topo dele; no celular, para o desenho
   const irAoDesenho = () => {
-    const palco = document.getElementById('palco');
-    const alvo = palco && window.matchMedia && matchMedia('(min-width:1100px) and (min-height:620px)').matches ? palco : fig;
-    alvo.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' });
+    const r = fig.getBoundingClientRect(), h = window.innerHeight;
+    if (r.top > -h * 0.25 && r.top < h * 0.5) return;   // o desenho já está à vista (no computador ele fica parado ao lado)
+    fig.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' });
   };
   const nomeBtn = i => '<button type="button" class="chip mini" data-i="' + i + '">' + esc(D.nos[i].n) + '</button>';
   const secC = $('ciclos');
@@ -280,10 +283,13 @@ G.montar = function (D) {
     const dm = $('rxMortos'), nm = D.nSemUso || 0;
     if (dm) {
       dm.hidden = !nm;
+      dm.dataset.n = nm;
       if (nm) {
         const lista = D.semUso || [], dentro = [], fora = [];
         for (const c of lista) (indice.has(c) ? dentro : fora).push(c);
-        dm.querySelector('summary').textContent = 'Possível código morto: ' + nm + (nm > 1 ? ' arquivos' : ' arquivo');
+        const resumo = nm + (nm > 1 ? ' arquivos que ninguém importa.' : ' arquivo que ninguém importa.');
+        if ($('rxMortosResumo')) $('rxMortosResumo').textContent = resumo;
+        else if (dm.querySelector('summary')) dm.querySelector('summary').textContent = 'Possível código morto: ' + resumo;
         $('rxMortosLista').innerHTML = dentro.map(c => nomeBtn(indice.get(c)).replace('class="chip mini"', 'class="chip mini" title="' + esc(c) + '"')).join('');
         const pf = $('rxMortosFora'), resto = nm - lista.length;
         pf.hidden = !fora.length && resto <= 0;
@@ -919,6 +925,8 @@ G.montar = function (D) {
       || '<span class="vazio">nenhum</span>';
     $('fDeps').innerHTML = chips(out[i]);
     $('fUsos').innerHTML = chips(inn[i]);
+    if ($('fDepsTit')) $('fDepsTit').textContent = 'Importa (' + out[i].length + ')';
+    if ($('fUsosTit')) $('fUsosTit').textContent = 'É importado por (' + inn[i].length + ')';
     const fl = $('fLer');
     if (fl) {
       // o que ler antes deste arquivo: tudo o que ele importa, direta ou indiretamente, na ordem do roteiro
@@ -969,7 +977,8 @@ G.montar = function (D) {
       $('roteiroAviso').textContent = ok ? 'Roteiro copiado como lista de tarefas em Markdown (' + rot.length + ' arquivos).' : 'Não consegui copiar neste navegador.';
     }
   });
-  if (secR) on(secR, 'click', ev => {
+  // chips do raio-X e do código morto (que pode estar fora do raio-X, na categoria Alertas)
+  for (const sec of new Set([secR, $('rxMortos')])) if (sec) on(sec, 'click', ev => {
     const b = ev.target.closest('.chip');
     if (b) { selecionar(+b.dataset.i); irAoDesenho(); }
   });
@@ -1017,97 +1026,170 @@ G.montar = function (D) {
   return { destruir };
 };
 
-/* ---------- vitrine: as leituras lado a lado ----------
-   Abas com a contagem de cada peça, a peça na tela acende o seu tubo, a altura acompanha as peças
-   visíveis e dá para arrastar com o mouse. Funciona com qualquer página que tenha #trilho e #abas. */
-G.vitrine = function () {
-  const trilho = document.getElementById('trilho'), abas = document.getElementById('abas');
-  if (!trilho || !abas || trilho.dataset.pronto) return;
-  trilho.dataset.pronto = '1';
-  const pecas = [...trilho.children].filter(p => p.classList.contains('peca'));
-  const reduz = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const folga = () => parseFloat(getComputedStyle(trilho).paddingLeft) || 0;
-  let escolhida = null;   // a peça da aba tocada fica marcada mesmo quando o trilho não consegue trazê-la para o começo
-  const botoes = pecas.map(p => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'aba'; b.dataset.peca = p.id;
-    b.addEventListener('click', () => { escolhida = p; irPara(p); medir(); });
-    abas.appendChild(b);
-    return b;
+/* ---------- categorias: uma leitura por vez ----------
+   Abas Mudanças, Arquivo, Alertas, Raio-X e Roteiro. As contagens vêm do data-n dos blocos que o montar preenche.
+   Escolher um arquivo abre "Arquivo"; uma comparação abre "Mudanças". Setas do teclado trocam de aba. */
+G.categorias = function () {
+  const barra = document.getElementById('categorias');
+  if (!barra || barra.dataset.pronto) return;
+  barra.dataset.pronto = '1';
+  const abas = [...barra.querySelectorAll('.cat-aba')];
+  const paineis = new Map([...document.querySelectorAll('.cat[data-cat]')].map(p => [p.dataset.cat, p]));
+  const el = id => document.getElementById(id);
+  let atual = null;
+  abas.forEach(a => {
+    const p = paineis.get(a.dataset.cat);
+    if (!p) return;
+    a.id = a.id || 'aba-' + a.dataset.cat; p.id = p.id || 'painel-' + a.dataset.cat;
+    a.setAttribute('aria-controls', p.id); p.setAttribute('aria-labelledby', a.id);
   });
-  function irPara(p, suave = !reduz) {
-    trilho.scrollTo({ left: p.offsetLeft - folga(), behavior: suave ? 'smooth' : 'auto' });
+  function escolher(cat, foco) {
+    if (!paineis.has(cat)) return;
+    atual = cat;
+    for (const a of abas) {
+      const sim = a.dataset.cat === cat;
+      a.setAttribute('aria-selected', String(sim)); a.tabIndex = sim ? 0 : -1;
+      if (sim && foco) a.focus();
+    }
+    for (const [k, p] of paineis) p.hidden = k !== cat;
   }
-  function atualizarAbas() {
-    pecas.forEach((p, k) => {
-      const b = botoes[k];
-      b.hidden = p.hidden;
-      b.innerHTML = esc(p.dataset.aba || p.id) + (p.dataset.n !== undefined && p.dataset.n !== '' ? '<span class="n">' + esc(p.dataset.n) + '</span>' : '');
-    });
-    abas.hidden = pecas.every(p => p.hidden);
-    medir();
-  }
-  // a aba marcada é a da peça mais perto do começo do trilho; a altura é a da maior peça visível
-  let pedido = 0;
-  function medir() {
-    cancelAnimationFrame(pedido);
-    pedido = requestAnimationFrame(() => {
-      const x = trilho.scrollLeft + folga(), w = trilho.clientWidth;
-      let atual = null, perto = Infinity, alto = 0;
-      if (escolhida && !escolhida.hidden) { atual = escolhida; perto = -1; }
-      for (const p of pecas) {
-        if (p.hidden) continue;
-        const d = Math.abs(p.offsetLeft - x);
-        if (d < perto) { perto = d; atual = p; }
-        const visto = Math.min(p.offsetLeft + p.offsetWidth, trilho.scrollLeft + w) - Math.max(p.offsetLeft, trilho.scrollLeft);
-        if (visto >= p.offsetWidth * 0.5) alto = Math.max(alto, p.offsetHeight);
+  const n = id => { const s = el(id); return s && !s.hidden ? +(s.dataset.n || 0) : 0; };
+  function contar() {
+    const mud = el('mudancas'), temMud = !!(mud && !mud.hidden);
+    for (const a of abas) {
+      const span = a.querySelector('.n'), cat = a.dataset.cat;
+      if (cat === 'mudancas') { a.hidden = !temMud; if (span) span.textContent = temMud ? n('mudancas') : ''; }
+      if (cat === 'alertas' && span) {
+        const k = n('ciclos') + n('regrasArq') + n('rxMortos');
+        span.textContent = k || ''; a.classList.toggle('com-alerta', k > 0);
       }
-      pecas.forEach((p, k) => botoes[k].setAttribute('aria-current', String(p === atual)));
-      const cs = getComputedStyle(trilho);
-      if (alto) trilho.style.height = Math.ceil(alto + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)) + 'px';
-    });
+      if (cat === 'roteiro' && span) span.textContent = n('roteiro') || '';
+    }
+    if (temMud && !contar.tinhaMud) escolher('mudancas');
+    if (!temMud && atual === 'mudancas') escolher('raiox');
+    contar.tinhaMud = temMud;
   }
-  trilho.addEventListener('scroll', medir, { passive: true });
-  window.addEventListener('resize', medir);
-  const mo = new MutationObserver(atualizarAbas);
-  for (const p of pecas) mo.observe(p, { attributes: true, attributeFilter: ['hidden', 'data-n'] });
-  if (window.ResizeObserver) { const ro = new ResizeObserver(medir); pecas.forEach(p => ro.observe(p)); }
-  // a peça acende quando aparece inteira na largura (e um pedaço na altura)
-  if (window.IntersectionObserver) {
-    const limites = Array.from({ length: 21 }, (_, k) => k / 20);
-    const io = new IntersectionObserver(entradas => {
-      for (const e of entradas) {
-        const r = e.intersectionRect, c = e.boundingClientRect;
-        e.target.classList.toggle('acesa', e.isIntersecting && r.width >= c.width * 0.6 && r.height >= Math.min(140, c.height * 0.3));
-      }
-    }, { threshold: limites });
-    pecas.forEach(p => io.observe(p));
-  } else pecas.forEach(p => p.classList.add('acesa'));
-  // arrastar com o mouse, como uma vitrine
-  let arr = null;
-  for (const ev of ['wheel', 'touchstart', 'keydown']) trilho.addEventListener(ev, () => { escolhida = null; }, { passive: true });
-  trilho.addEventListener('pointerdown', e => {
-    escolhida = null;
-    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('button, a, input, summary, label')) return;
-    arr = { x: e.clientX, l: trilho.scrollLeft, moveu: false };
+  barra.addEventListener('click', ev => { const a = ev.target.closest('.cat-aba'); if (a) escolher(a.dataset.cat); });
+  barra.addEventListener('keydown', ev => {
+    const vis = abas.filter(a => !a.hidden), k = vis.findIndex(a => a.dataset.cat === atual);
+    let j = -1;
+    if (ev.key === 'ArrowRight') j = (k + 1) % vis.length;
+    else if (ev.key === 'ArrowLeft') j = (k - 1 + vis.length) % vis.length;
+    else if (ev.key === 'Home') j = 0;
+    else if (ev.key === 'End') j = vis.length - 1;
+    if (j >= 0) { ev.preventDefault(); escolher(vis[j].dataset.cat, true); }
   });
-  window.addEventListener('pointermove', e => {
-    if (!arr) return;
-    const dx = e.clientX - arr.x;
-    if (!arr.moveu && Math.abs(dx) > 5) { arr.moveu = true; trilho.classList.add('arrastando'); }
-    if (arr.moveu) { trilho.scrollLeft = arr.l - dx; e.preventDefault(); }
-  });
-  window.addEventListener('pointerup', () => {
-    if (!arr) return;
-    const moveu = arr.moveu;
-    arr = null;
-    if (!moveu) return;
-    trilho.classList.remove('arrastando');
-    const x = trilho.scrollLeft + folga();
-    const alvo = pecas.filter(p => !p.hidden).reduce((m, p) => (Math.abs(p.offsetLeft - x) < Math.abs(m.offsetLeft - x) ? p : m));
-    irPara(alvo);
-  });
-  atualizarAbas();
+  const mo = new MutationObserver(contar);
+  for (const id of ['mudancas', 'ciclos', 'regrasArq', 'rxMortos', 'roteiro']) if (el(id)) mo.observe(el(id), { attributes: true, attributeFilter: ['hidden', 'data-n'] });
+  const ficha = el('ficha');
+  if (ficha) new MutationObserver(() => { if (!ficha.hidden) escolher('arquivo'); }).observe(ficha, { attributes: true, attributeFilter: ['hidden'] });
+  escolher('raiox');
+  contar();
 };
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', G.vitrine); else G.vitrine();
+
+/* ---------- ambiente: um efeito discreto para cada cor ----------
+   Neon solta faíscas, Ouro brilha como purpurina, Gelo neva e Brasa solta brasas que sobem.
+   Fica por cima de tudo, sem pegar toques, e não roda com "reduzir movimento" nem com a aba escondida. */
+const AMBIENTE = {
+  neon: { cor: [255, 120, 245], n: 9 },
+  ouro: { cor: [255, 214, 120], n: 36 },
+  gelo: { cor: [214, 238, 255], n: 48 },
+  brasa: { cor: [255, 140, 60], n: 38 },
+};
+let amb = null;
+G.ambiente = function (nome) {
+  const cv = document.getElementById('ambiente');
+  if (!cv || !cv.getContext) return;
+  const reduz = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!amb) {
+    amb = { cv, g: cv.getContext('2d'), nome: '', parts: [], raf: 0, t0: 0, W: 0, H: 0, dpr: 1, sprite: null };
+    const medir = () => {
+      amb.dpr = Math.min(1.5, window.devicePixelRatio || 1);
+      amb.W = window.innerWidth; amb.H = window.innerHeight;
+      cv.width = Math.round(amb.W * amb.dpr); cv.height = Math.round(amb.H * amb.dpr);
+      amb.g.setTransform(amb.dpr, 0, 0, amb.dpr, 0, 0);
+    };
+    medir();
+    window.addEventListener('resize', medir);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && amb.nome) iniciar(); });
+  }
+  if (amb.nome === nome && amb.raf) return;
+  amb.nome = nome;
+  cancelAnimationFrame(amb.raf); amb.raf = 0;
+  amb.g.clearRect(0, 0, amb.W, amb.H);
+  if (reduz || !AMBIENTE[nome]) return;
+  // um ponto de luz pré-desenhado na cor da paleta
+  const c = AMBIENTE[nome].cor, s = document.createElement('canvas');
+  s.width = s.height = 32;
+  const sg = s.getContext('2d'), gr = sg.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.18, 'rgba(' + c + ',0.95)'); gr.addColorStop(0.45, 'rgba(' + c + ',0.28)'); gr.addColorStop(1, 'rgba(' + c + ',0)');
+  sg.fillStyle = gr; sg.fillRect(0, 0, 32, 32);
+  amb.sprite = s;
+  amb.parts = [];
+  const n = Math.round(AMBIENTE[nome].n * Math.min(1.6, Math.max(0.6, (amb.W * amb.H) / 900000)));
+  for (let k = 0; k < n; k++) amb.parts.push(nova(nome, true));
+  iniciar();
+};
+function nova(nome, inicio) {
+  const W = amb.W, H = amb.H, r = Math.random;
+  if (nome === 'gelo') return { x: r() * W, y: inicio ? r() * H : -10, vy: 14 + r() * 26, fase: r() * 6.28, tam: 6 + r() * 12, a: 0.45 + r() * 0.5 };
+  if (nome === 'brasa') return { x: r() * W, y: inicio ? H * (0.3 + r() * 0.7) : H + 10, vy: -(22 + r() * 48), fase: r() * 6.28, tam: 7 + r() * 12, vida: 0, dur: 5 + r() * 6 };
+  if (nome === 'ouro') return { x: r() * W, y: r() * H, fase: r() * 6.28, vel: 0.6 + r() * 1.4, tam: 9 + r() * 12 };
+  // neon: faísca curta com dois fiapos de eletricidade
+  const raios = [0, 1].map(() => { const ang = r() * 6.28, l = 6 + r() * 12; return [Math.cos(ang) * l, Math.sin(ang) * l, (r() - 0.5) * 8]; });
+  return { x: r() * W, y: r() * H, vida: inicio ? -r() * 4 : -(0.4 + r() * 3), dur: 0.12 + r() * 0.22, tam: 12 + r() * 12, raios };
+}
+function iniciar() {
+  cancelAnimationFrame(amb.raf);
+  amb.t0 = performance.now();
+  const passo = agora => {
+    if (document.hidden) { amb.raf = 0; return; }
+    const dt = Math.min(0.05, (agora - amb.t0) / 1000), t = agora / 1000;
+    amb.t0 = agora;
+    const { g, W, H, sprite, nome } = amb;
+    g.clearRect(0, 0, W, H);
+    for (let k = 0; k < amb.parts.length; k++) {
+      let p = amb.parts[k], a = 0;
+      if (nome === 'gelo') {
+        p.y += p.vy * dt; p.x += Math.sin(t * 0.6 + p.fase) * 10 * dt;
+        if (p.y > H + 10) p = amb.parts[k] = nova(nome, false);
+        a = p.a;
+      } else if (nome === 'brasa') {
+        p.vida += dt; p.y += p.vy * dt; p.x += Math.sin(t * 1.3 + p.fase) * 14 * dt;
+        if (p.vida > p.dur || p.y < -10) { p = amb.parts[k] = nova(nome, false); continue; }
+        const f = p.vida / p.dur;
+        a = Math.min(1, f * 6) * (1 - f) * (0.7 + 0.3 * Math.sin(t * 9 + p.fase));
+      } else if (nome === 'ouro') {
+        a = Math.pow(Math.max(0, Math.sin(t * p.vel + p.fase)), 6) * 0.9;
+      } else {
+        p.vida += dt;
+        if (p.vida > p.dur) { p = amb.parts[k] = nova(nome, false); continue; }
+        a = p.vida > 0 ? 1 - p.vida / p.dur : 0;
+      }
+      if (a <= 0.01) continue;
+      g.globalAlpha = a;
+      g.drawImage(sprite, p.x - p.tam / 2, p.y - p.tam / 2, p.tam, p.tam);
+      if (p.raios) {   // neon: os fiapos da faísca
+        g.strokeStyle = 'rgba(255,190,250,' + a + ')'; g.lineWidth = 1;
+        g.beginPath();
+        for (const [dx, dy, dobra] of p.raios) { g.moveTo(p.x, p.y); g.lineTo(p.x + dx / 2 - dy / 10 * dobra / 4, p.y + dy / 2 + dx / 10 * dobra / 4); g.lineTo(p.x + dx, p.y + dy); }
+        g.stroke();
+      }
+      if (nome === 'ouro' && a > 0.5) {   // brilho em cruz nas mais fortes
+        g.globalAlpha = (a - 0.5) * 1.4;
+        g.drawImage(sprite, p.x - p.tam * 1.4, p.y - 0.6, p.tam * 2.8, 1.2);
+        g.drawImage(sprite, p.x - 0.6, p.y - p.tam * 1.4, 1.2, p.tam * 2.8);
+      }
+    }
+    g.globalAlpha = 1;
+    amb.raf = requestAnimationFrame(passo);
+  };
+  amb.raf = requestAnimationFrame(passo);
+}
+
+const aoCarregar = () => {
+  G.categorias();
+  G.ambiente(document.documentElement.dataset.paleta || paletaNome);
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aoCarregar); else aoCarregar();
 })();
