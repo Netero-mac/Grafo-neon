@@ -990,6 +990,7 @@ MODELO_HTML = r"""<!DOCTYPE html>
     <details class="ajustes" id="ajustes">
       <summary aria-label="Ajustes"><svg class="icone" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h8M15 5h2M3 10h2M9 10h8M3 15h10M17 15h0"/><circle cx="13" cy="5" r="2"/><circle cx="7" cy="10" r="2"/><circle cx="15" cy="15" r="2"/></svg><span>Ajustes</span></summary>
       <div class="menu">
+        <label class="opcao" title="Imports dentro de if TYPE_CHECKING, de funções ou só de tipo (import type)"><input type="checkbox" id="comLeves"> Contar imports só de tipo e de dentro de funções</label>
         <button type="button" id="semente">Desenhar com outra forma</button>
         <div class="acoes" id="acoes">
           <p class="menu-tit">Baixar imagem</p>

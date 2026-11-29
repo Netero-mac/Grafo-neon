@@ -54,15 +54,28 @@ const rng = seed => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
+// imports leves (só de tipo, dentro de função, implícitos) contam na estrutura? Por padrão, não:
+// a ordem de leitura, a maior cadeia e o raio-X usam só os imports que rodam no carregamento, como os ciclos.
+let contarLeves = false;
+try { contarLeves = localStorage.getItem('grafo-neon-leves') === '1'; } catch (e) { /* sem armazenamento */ }
+let instancia = null;   // só um desenho vivo por página (trocar uma opção remonta o mesmo projeto)
+
 G.montar = function (D) {
+  if (instancia) instancia.destruir();
   const fig = $('fig'), cv = $('cv'), ctx = cv.getContext('2d');
   const reduz = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ac = new AbortController();
   const on = (el, ev, fn) => el.addEventListener(ev, fn, { signal: ac.signal });
   let vivo = true, rafId = 0, ro = null, P = PALETAS[paletaNome];
   aplicarCss(P);
-  const destruir = () => { vivo = false; ac.abort(); if (ro) ro.disconnect(); cancelAnimationFrame(rafId); };
+  const destruir = () => { vivo = false; ac.abort(); if (ro) ro.disconnect(); cancelAnimationFrame(rafId); if (instancia && instancia.destruir === destruir) instancia = null; };
+  instancia = { destruir };
   const N = D.nos.length, A = D.arestas, E = A.length;
+  // AC: os imports que contam na estrutura (todos, ou só os que rodam no carregamento)
+  const leveE = A.map(e => !!e[2]), nLeves = leveE.filter(Boolean).length;
+  const AC = contarLeves ? A : A.filter(e => !e[2]);
+  const caixaLeves = $('comLeves');
+  if (caixaLeves) caixaLeves.checked = contarLeves;
   // comparação entre versões: imports novos em verde; removidos e arquivos apagados como fantasmas
   const DF = D.dif && typeof D.dif === 'object' ? D.dif : null;
   const RM = DF ? DF.removidas || [] : [], ER = RM.length;
@@ -102,11 +115,13 @@ G.montar = function (D) {
   /* ---------- estrutura do grafo (não depende da semente) ---------- */
   const out = [], inn = [], outE = [];
   for (let i = 0; i < N; i++) { out.push([]); inn.push([]); outE.push([]); }
-  A.forEach(([a, b], e) => { out[a].push(b); inn[b].push(a); outE[a].push(e); });
+  const inE = Array.from({ length: N }, () => []);
+  A.forEach(([a, b], e) => { out[a].push(b); inn[b].push(a); outE[a].push(e); inE[b].push(e); });
   const grau = i => out[i].length + inn[i].length;
 
   // quebra ciclos com DFS: arestas de volta ficam fora do "dag"
   const dag = new Uint8Array(E).fill(1), cor = new Uint8Array(N);
+  if (!contarLeves) for (let e = 0; e < E; e++) if (leveE[e]) dag[e] = 0;
   const ordem = [...Array(N).keys()].sort((a, b) => inn[a].length - inn[b].length || out[b].length - out[a].length);
   for (const s of ordem) {
     if (cor[s]) continue;
@@ -116,6 +131,7 @@ G.montar = function (D) {
       const t = pilha[pilha.length - 1], u = t[0];
       if (t[1] < outE[u].length) {
         const e = outE[u][t[1]++], v = A[e][1];
+        if (!dag[e]) continue;
         if (cor[v] === 1) dag[e] = 0;
         else if (!cor[v]) { cor[v] = 1; pilha.push([v, 0]); }
       } else { cor[u] = 2; pilha.pop(); }
@@ -272,7 +288,11 @@ G.montar = function (D) {
   }
 
   // raio-X: quanto cada arquivo puxa e quanto depende dele
-  const rx = G.raioX(N, A), secR = $('raiox');
+  const rx = G.raioX(N, AC), secR = $('raiox');
+  const notaLeves = !nLeves ? '' : !contarLeves ? ' Conta só os imports que rodam no carregamento, como em Alertas: ' + nLeves +
+    (nLeves > 1 ? ' imports só de tipo ou dentro de funções ficaram de fora' : ' import só de tipo ou dentro de função ficou de fora') + ' (dá para incluir em Ajustes).'
+    : ' Conta também ' + nLeves + (nLeves > 1 ? ' imports só de tipo ou de dentro de funções' : ' import só de tipo ou de dentro de função') +
+      ', por isso pode juntar em ciclo arquivos que não aparecem em Alertas (dá para tirar em Ajustes).';
   if (secR) {
     const pct = v => Math.round(100 * v / Math.max(1, N - 1));
     const linhas = val => [...Array(N).keys()].filter(i => val[i] > 0)
@@ -283,13 +303,13 @@ G.montar = function (D) {
     $('rxPesados').innerHTML = linhas(rx.puxa);
     let maisCritico = 0;
     for (let i = 1; i < N; i++) if (rx.afeta[i] > rx.afeta[maisCritico]) maisCritico = i;
-    let txt = 'Maior cadeia: ' + tronco.length + ' arquivos. Cada arquivo importa em média ' + (E / N).toFixed(1).replace('.', ',') +
+    let txt = 'Maior cadeia: ' + tronco.length + ' arquivos. Cada arquivo importa em média ' + (AC.length / N).toFixed(1).replace('.', ',') +
       ' outros do projeto. Uma mudança em ' + D.nos[maisCritico].n + ' pode chegar a ' + pct(rx.afeta[maisCritico]) + '% dos arquivos.';
     if (D.lidos && !DF) {
       const cortados = D.lidos - N - (D.nSoltos || 0);
       txt += ' Dos ' + D.lidos + ' arquivos de código lidos, ' + N + ' estão no desenho' + (cortados > 0 ? ' (' + cortados + ' ficaram de fora pelo limite de tamanho)' : '') + '.';
     }
-    $('rxResumo').textContent = txt;
+    $('rxResumo').textContent = txt + notaLeves;
     const dm = $('rxMortos'), nm = D.nSemUso || 0, np = D.nSemUsoPublico || 0;
     if (dm) {
       dm.hidden = !nm && !np;
@@ -330,7 +350,7 @@ G.montar = function (D) {
   }
   // roteiro de leitura: da base (não importa nada) até os pontos de entrada; ciclos juntos
   const caminhosRel = D.nos.map(n => relativoRaiz(n.c));
-  const rot = G.roteiro(N, A, caminhosRel).filter(x => grau(x.i) > 0);
+  const rot = G.roteiro(N, AC, caminhosRel, undefined, contarLeves).filter(x => grau(x.i) > 0);
   const posRot = new Map(rot.map((x, k) => [x.i, k]));
   const secRot = $('roteiro');
   let rotTodos = false;
@@ -339,7 +359,7 @@ G.montar = function (D) {
     const nCam = rot.length ? rot[rot.length - 1].camada : 0, mostrar = rotTodos ? rot.length : Math.min(rot.length, 12);
     $('roteiroResumo').textContent = rot.length
       ? 'Uma ordem para ler o projeto e entender como ele se encaixa: ' + rot.length + ' arquivos em ' + nCam + (nCam === 1 ? ' camada' : ' camadas') +
-        ', da base (que não importa nada do projeto) até os pontos de entrada. Cada arquivo vem depois do que ele importa; quem se importa em círculo aparece junto.'
+        ', da base (que não importa nada do projeto) até os pontos de entrada. Cada arquivo vem depois do que ele importa; quem se importa em círculo aparece junto.' + notaLeves
       : '';
     let html = '', camada = 0;
     for (let k = 0; k < mostrar; k++) {
@@ -349,7 +369,7 @@ G.montar = function (D) {
         camada = x.camada;
         html += '<h4>Camada ' + camada + (camada === 1 ? ' · base' : '') + '</h4><ol start="' + (k + 1) + '">';
       }
-      html += '<li>' + nomeBtn(x.i) + (x.ciclo ? ' <span class="rot-ciclo">↻ ciclo</span>' : '') +
+      html += '<li>' + nomeBtn(x.i) + (x.ciclo ? ' <span class="rot-ciclo">' + (contarLeves ? '↻ ciclo com imports leves' : '↻ ciclo') + '</span>' : '') +
         ' <span class="rot-cam">' + esc(caminhosRel[x.i]) + '</span></li>';
     }
     $('roteiroLista').innerHTML = html + (camada ? '</ol>' : '');
@@ -457,7 +477,21 @@ G.montar = function (D) {
   }
 
   // alvo/alvoBrilho: canvases de destino (a tela por padrão); opcoes.maxRotulos limita os nomes
+  // passar o mouse: acende só as ligações diretas do arquivo (o que ele importa e quem o importa) e apaga o resto
+  let hov = -1, pedidoHov = 0, hoverOk = true;
+  function focoDireto(i) {
+    const desc = new Set([i]), ar = new Uint8Array(E);
+    for (const e of outE[i]) { ar[e] = 1; desc.add(A[e][1]); }
+    for (const e of inE[i]) { ar[e] = 1; desc.add(A[e][0]); }
+    return { desc, ar, direto: true };
+  }
   function desenhar(alvo = base, alvoBrilho = brilho, opcoes = {}) {
+    if (hov < 0 || alvo !== base) return desenharCom(alvo, alvoBrilho, opcoes);
+    const s0 = sel, f0 = foco;
+    sel = hov; foco = focoDireto(hov);
+    try { return desenharCom(alvo, alvoBrilho, opcoes); } finally { sel = s0; foco = f0; }
+  }
+  function desenharCom(alvo, alvoBrilho, opcoes) {
     const t = H * 0.045, b = H * 0.04;
     PX = new Float64Array(N); PY = new Float64Array(N);
     for (let i = 0; i < N; i++) { PX[i] = X[i] * W; PY[i] = t + Y[i] * (H - t - b); }
@@ -469,7 +503,7 @@ G.montar = function (D) {
     }
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     gb.clearRect(0, 0, W, H);
-    const alfa = e => (foco ? (foco.ar[e] ? 1 : 0.22) : modo === 'ciclos' ? (cicloE[e] ? 1 : 0.12) : modo === 'regras' ? (violE[e] ? 1 : 0.12)
+    const alfa = e => (foco ? (foco.ar[e] ? 1 : foco.direto ? 0.06 : 0.22) : modo === 'ciclos' ? (cicloE[e] ? 1 : 0.12) : modo === 'regras' ? (violE[e] ? 1 : 0.12)
       : modo === 'mudancas' ? (novaE[e] ? 1 : 0.12) : 1);
 
     // poeira de fundo
@@ -713,7 +747,7 @@ G.montar = function (D) {
   }
 
   function rotular(g, limite) {
-    const fs = Math.max(10, Math.min(12, W / 70)), gap = fs * 1.55, mg = 8;
+    const fs = Math.max(10, Math.min(12, W / 70)), gap = fs * 1.8, mg = 8;   // folga entre rótulos vizinhos
     const max = Math.min(limite || 99, Math.max(6, Math.min(26, Math.floor(H / (gap * 1.15)))));
     let lista;
     if (foco) {
@@ -957,7 +991,11 @@ G.montar = function (D) {
     if (fl) {
       // o que ler antes deste arquivo: tudo o que ele importa, direta ou indiretamente, na ordem do roteiro
       const precisa = new Set([i]), pilha = [i];
-      while (pilha.length) for (const v of out[pilha.pop()]) if (!precisa.has(v)) { precisa.add(v); pilha.push(v); }
+      while (pilha.length) for (const e of outE[pilha.pop()]) {
+        if (!contarLeves && leveE[e]) continue;
+        const v = A[e][1];
+        if (!precisa.has(v)) { precisa.add(v); pilha.push(v); }
+      }
       precisa.delete(i);
       const antes = [...precisa].sort((a, b) => (posRot.get(a) ?? 1e9) - (posRot.get(b) ?? 1e9));
       $('fLerTit').textContent = 'Para entender, leia antes (' + antes.length + ')';
@@ -968,7 +1006,7 @@ G.montar = function (D) {
     const fa = $('fAfeta');
     if (fa) {
       // tudo o que depende deste arquivo, dos mais próximos aos mais distantes
-      const dist = G.dependentes(N, A, [i]);
+      const dist = G.dependentes(N, AC, [i]);
       const ordem = [...dist].sort((x, y) => x[1] - y[1] || grau(y[0]) - grau(x[0])).map(x => x[0]);
       $('fAfetaTit').textContent = 'Se mudar, pode afetar (' + ordem.length + ')';
       fa.innerHTML = ordem.slice(0, 30).map(k => '<button type="button" class="chip" data-i="' + k + '">' + esc(D.nos[k].n) +
@@ -976,15 +1014,39 @@ G.montar = function (D) {
         (ordem.length > 30 ? '<span class="vazio">e mais ' + (ordem.length - 30) + '</span>' : '') || '<span class="vazio">nenhum</span>';
     }
   }
-  on(cv, 'click', ev => {
-    const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
-    for (const b of rotulos) if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return selecionar(b.i);
+  // o arquivo no ponto (x, y) do desenho: primeiro os rótulos, depois o ponto mais perto (até 26 px)
+  function noPonto(x, y) {
+    for (const b of rotulos) if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return { i: b.i, rotulo: true };
     let m = -1, md = 26 * 26;
     for (let i = 0; i < N; i++) { const d = (PX[i] - x) ** 2 + (PY[i] - y) ** 2; if (d < md) { md = d; m = i; } }
-    selecionar(m === sel ? -1 : m);
+    return { i: m, rotulo: false };
+  }
+  on(cv, 'click', ev => {
+    const r = cv.getBoundingClientRect(), achado = noPonto(ev.clientX - r.left, ev.clientY - r.top);
+    hov = -1;
+    if (achado.rotulo) return selecionar(achado.i);
+    selecionar(achado.i === sel ? -1 : achado.i);
   });
+  const trocarHover = i => {
+    if (i === hov) return;
+    hov = i;
+    cv.style.cursor = i >= 0 ? 'pointer' : '';
+    cancelAnimationFrame(pedidoHov);
+    pedidoHov = requestAnimationFrame(() => { if (vivo) { desenhar(); mostrar(false); } });
+  };
+  on(cv, 'pointermove', ev => {
+    if (ev.pointerType !== 'mouse' || !hoverOk || !PX) return;
+    const r = cv.getBoundingClientRect(), achado = noPonto(ev.clientX - r.left, ev.clientY - r.top);
+    trocarHover(achado.i === sel ? -1 : achado.i);   // o arquivo escolhido já está aceso
+  });
+  on(cv, 'pointerleave', () => trocarHover(-1));
   on($('ficha'), 'click', ev => { const b = ev.target.closest('.chip'); if (b) selecionar(+b.dataset.i); });
   on($('limpar'), 'click', () => selecionar(-1));
+  if (caixaLeves) on(caixaLeves, 'change', () => {
+    contarLeves = caixaLeves.checked;
+    try { localStorage.setItem('grafo-neon-leves', contarLeves ? '1' : '0'); } catch (e) { /* sem armazenamento */ }
+    G.montar(D);
+  });
   marcarPaleta();
   document.querySelectorAll('[data-cor]').forEach(b => on(b, 'click', () => trocarPaleta(b.dataset.cor)));
   document.querySelectorAll('[data-exp]').forEach(b => on(b, 'click', async () => {
@@ -1042,7 +1104,11 @@ G.montar = function (D) {
     if (!vivo) return;
     const w = fig.clientWidth;
     if (Math.abs(w - largura) < 2) return;
-    largura = w; tamanho(); desenhar(); mostrar(primeira); primeira = false;
+    largura = w; tamanho();
+    const t0 = performance.now();
+    desenhar();
+    hoverOk = performance.now() - t0 < 80;   // projeto enorme: redesenhar a cada movimento do mouse pesaria
+    mostrar(primeira); primeira = false;
   });
   posicionar();
   ro.observe(fig);

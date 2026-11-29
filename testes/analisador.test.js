@@ -153,8 +153,10 @@ test('linguagem: ignora pastas de dependências, gerados e testes', () => {
 test('roteiro de leitura do projeto Python', () => {
   const D = analisar('python'), c = D.nos.map(n => n.c);
   assert.deepEqual(G.roteiro(D.nos.length, D.arestas, c).map(x => [x.camada, c[x.i]]), ESPERADO._roteiro_python);
+  // por padrão, como nos ciclos, só contam os imports que rodam no carregamento
   const ciclo = G.roteiro(D.nos.length, D.arestas, c).filter(x => x.ciclo).map(x => c[x.i]);
-  assert.deepEqual(ciclo, ['app/modelos.py', 'app/nucleo.py', 'app/servicos/pagamento.py']);
+  assert.deepEqual(ciclo, ['app/modelos.py', 'app/nucleo.py']);
+  assert.deepEqual(G.roteiro(D.nos.length, D.arestas, c, undefined, true).map(x => [x.camada, c[x.i]]), ESPERADO._roteiro_python_com_leves);
   // para um arquivo: só o que ele precisa, terminando nele
   const r = G.roteiro(D.nos.length, D.arestas, c, c.indexOf('app/util.py')).map(x => c[x.i]);
   assert.deepEqual(r, ['app/json.py', 'app/util.py']);

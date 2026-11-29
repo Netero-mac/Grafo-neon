@@ -10,7 +10,7 @@ Paste a link to any public GitHub repository and see the dependencies between it
 
 ![Grafo neon drawing werkzeug: the lightning appears top to bottom, switches palettes and highlights circular imports in red](https://raw.githubusercontent.com/Netero-mac/Grafo-neon/main/docs/demo.gif)
 
-Each strand is an import between two files of the project: the importer sits above, the imported file below. The white lightning bolt in the middle is the project's **longest import chain**. Tap a label to light up everything that file pulls in and see what it imports and who imports it.
+Each strand is an import between two files of the project: the importer sits above, the imported file below. The white lightning bolt in the middle is the project's **longest import chain**. Tap a label to light up everything that file pulls in and see what it imports and who imports it. On a computer, just hover over a name or a point: only that file's direct links stay lit and the rest dims.
 
 ## How to use
 
@@ -41,6 +41,12 @@ The **O que mudou** (what changed) panel lists the changes and warns when a new 
 As on GitHub, the comparison starts from the common ancestor of both branches: whatever changed on the base branch afterwards doesn't show up as a change of the PR. Files that are the same in both versions are downloaded only once. Comparing uses 3 or 4 GitHub API requests.
 
 **Private repository:** open **Repositório privado? Use um token** (private repository? use a token) and paste a read-only *fine-grained* token. To create one, go to [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens/new), pick the repositories and grant **Contents: Read-only**. The token stays in your browser only (for the session, or saved if you check **Lembrar**, remember) and is sent only to `api.github.com`. It also raises the limit to 5,000 requests per hour.
+
+### Runtime imports and light imports
+
+Some imports don't run when the program loads: those inside `if TYPE_CHECKING:` or `import type` (for the type checker only), those inside functions and implicit references within the same package. Grafo neon calls them **light**. They show up in the drawing, fainter, but by default they don't count for cycles, the longest chain, the X-ray or the reading guide. That way, Alertas and Roteiro always use the same rule.
+
+In projects that use `TYPE_CHECKING` a lot, like Flask, counting light imports lumps almost everything into one block and the reading order disappears. To see it that way anyway, check **Contar imports só de tipo e de dentro de funções** (count type-only and in-function imports) in **Ajustes** (in the terminal, `grafo-neon roteiro --com-leves`).
 
 ### How the page is laid out
 
@@ -267,6 +273,7 @@ For anyone joining a new project: the **Roteiro de leitura** (reading guide) pan
 - It starts with the **base**: files that import nothing from the project.
 - Each file comes **after what it imports**. A file's layer is 1 + the highest layer of what it imports.
 - Files that import each other in a circle appear together, marked with ↻.
+- Only imports that run at load time count, as in Alertas (see [Runtime imports and light imports](#runtime-imports-and-light-imports)).
 - Within a layer, the file the most things depend on comes first.
 
 **Copiar roteiro** (copy guide) copies the whole list as Markdown tasks (`- [ ] file`), to paste into an issue or your notes and check off as you go. On each file's card, **Para entender, leia antes** (to understand it, read first) shows only what you need to read before that file, in the same order.
@@ -277,6 +284,7 @@ In the terminal:
 grafo-neon roteiro                          # the whole project, by layer
 grafo-neon roteiro --arquivo app/views.py   # only what to read before app/views.py
 grafo-neon roteiro --markdown ROTEIRO.md    # task list to check off
+grafo-neon roteiro --com-leves              # also count type-only and in-function imports
 ```
 
 ## How it works

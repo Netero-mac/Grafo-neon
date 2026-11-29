@@ -94,6 +94,7 @@ class TestAnalisador(unittest.TestCase):
         d = grafo_neon.montar_grafo(FIXTURES / "python", False, 600, None)
         c = [n["c"] for n in d["nos"]]
         self.assertEqual([[x["camada"], c[x["i"]]] for x in roteiro(len(c), d["arestas"], c)], ESPERADO["_roteiro_python"])
+        self.assertEqual([[x["camada"], c[x["i"]]] for x in roteiro(len(c), d["arestas"], c, leves=True)], ESPERADO["_roteiro_python_com_leves"])
         self.assertEqual([c[x["i"]] for x in roteiro(len(c), d["arestas"], c, c.index("app/util.py"))], ["app/json.py", "app/util.py"])
 
     def test_regras_de_arquitetura(self):
@@ -264,7 +265,8 @@ class TestRoteiro(unittest.TestCase):
             md = Path(tmp) / "r.md"
             r = self.rodar(str(FIXTURES / "python"), "--markdown", str(md))
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("10 arquivos em 4 camadas", r.stdout)
+            self.assertIn("10 arquivos em 3 camadas", r.stdout)
+            self.assertIn("10 arquivos em 4 camadas", self.rodar(str(FIXTURES / "python"), "--com-leves").stdout)
             self.assertLess(r.stdout.index("app/json.py"), r.stdout.index("app/util.py"))  # o que é importado vem antes
             self.assertIn("1 arquivo sem nenhuma ligação ficou de fora", r.stdout)
             texto_md = md.read_text(encoding="utf-8")

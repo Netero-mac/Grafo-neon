@@ -21,7 +21,7 @@ from . import analisar_pasta
 from .grafo import roteiro
 
 
-def calcular(analise: dict, arquivo: str | None = None) -> dict:
+def calcular(analise: dict, arquivo: str | None = None, leves: bool = False) -> dict:
     """Roteiro com os caminhos: {"itens": [{"caminho", "camada", "ciclo"}], "camadas", "fora"}.
     Arquivos sem nenhuma ligação ficam de fora (não ajudam a entender o resto)."""
     ligados = sorted({x for par in analise["arestas"] for x in par})
@@ -38,7 +38,7 @@ def calcular(analise: dict, arquivo: str | None = None) -> dict:
             raise SystemExit(f"Não achei {arquivo} entre os arquivos de código do projeto.")
         alvo = caminhos.index(arquivo)
     itens = [{"caminho": caminhos[x["i"]], "camada": x["camada"], "ciclo": x["ciclo"]}
-             for x in roteiro(len(caminhos), arestas, caminhos, alvo)]
+             for x in roteiro(len(caminhos), arestas, caminhos, alvo, leves)]
     return {"itens": itens, "camadas": max((x["camada"] for x in itens), default=0),
             "fora": len(analise["nos"]) - len(ligados) if arquivo is None else 0}
 
@@ -90,13 +90,15 @@ def principal(argv=None) -> int:
     p.add_argument("--arquivo", help="mostra só o que ler antes deste arquivo (caminho relativo à pasta)")
     p.add_argument("--sem-testes", action="store_true", help="ignora pastas e arquivos de teste")
     p.add_argument("--sem-exemplos", action="store_true", help="ignora exemplos e documentação (examples/, docs/, demo/…)")
+    p.add_argument("--com-leves", action="store_true",
+                   help="conta também imports só de tipo (if TYPE_CHECKING) e de dentro de funções")
     p.add_argument("--markdown", metavar="ARQUIVO", help="salva o roteiro como lista de tarefas em Markdown")
     p.add_argument("--json", metavar="ARQUIVO", help="salva o roteiro em JSON")
     a = p.parse_args(argv)
     pasta = Path(a.pasta).resolve()
     if not pasta.is_dir():
         raise SystemExit(f"Pasta não encontrada: {pasta}")
-    r = calcular(analisar_pasta(pasta, a.sem_testes, sem_exemplos=a.sem_exemplos), a.arquivo)
+    r = calcular(analisar_pasta(pasta, a.sem_testes, sem_exemplos=a.sem_exemplos), a.arquivo, a.com_leves)
     print(texto(r, a.arquivo))
     if a.markdown:
         Path(a.markdown).write_text(markdown(r, pasta.name, a.arquivo), encoding="utf-8")

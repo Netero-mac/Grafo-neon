@@ -1,6 +1,6 @@
 {
   "_sobre": "Imports esperados em cada projeto de testes/fixtures, escritos à mão. '(leve)' = ligação que não é um import de carregamento: import só de tipo, dentro de função ou dinâmico, referência implícita dentro do mesmo pacote/namespace, ou declaração 'mod' do Rust. Leves não contam para ciclos.",
-  "_sobre_semUso": "semUso = possível código morto: ninguém importa, ninguém cita o nome entre aspas e não é ponto de entrada. _entradas = casos [caminho, linguagem, texto, é ponto de entrada?]; _citados = casos [texto, linguagem, nomes citados]. Os dois analisadores conferem os mesmos casos. _roteiro_python = [camada, arquivo] na ordem do roteiro de leitura (todos os imports; ciclos juntos). pybib = biblioteca (tem pyproject.toml): semExemplos mostra o resultado sem examples/, com o módulo público separado.",
+  "_sobre_semUso": "semUso = possível código morto: ninguém importa, ninguém cita o nome entre aspas e não é ponto de entrada. _entradas = casos [caminho, linguagem, texto, é ponto de entrada?]; _citados = casos [texto, linguagem, nomes citados]. Os dois analisadores conferem os mesmos casos. _roteiro_python = [camada, arquivo] na ordem do roteiro de leitura (só imports que rodam no carregamento; ciclos juntos); _roteiro_python_com_leves conta também os só de tipo e os de dentro de funções. pybib = biblioteca (tem pyproject.toml): semExemplos mostra o resultado sem examples/, com o módulo público separado.",
   "_entradas": [
     ["src/main.rs", "rust", "", true],
     ["src/bin/ferramenta.rs", "rust", "", true],
@@ -44,6 +44,18 @@
     ["var url = \"http://a\"; // \"b\"", "csharp", ["a", "http"]]
   ],
   "_roteiro_python": [
+    [1, "app/json.py"],
+    [1, "app/modelos.py"],
+    [1, "app/nucleo.py"],
+    [1, "scripts/util_local.py"],
+    [2, "app/util.py"],
+    [2, "app/servicos/pagamento.py"],
+    [2, "scripts/rodar.py"],
+    [3, "app/__init__.py"],
+    [3, "app/extra.py"],
+    [3, "app/tarefa.py"]
+  ],
+  "_roteiro_python_com_leves": [
     [1, "app/json.py"],
     [1, "scripts/util_local.py"],
     [2, "app/util.py"],

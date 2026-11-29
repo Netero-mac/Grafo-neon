@@ -10,7 +10,7 @@ Cole o link de um repositório público do GitHub e veja as dependências entre 
 
 ![Animação do Grafo neon desenhando o werkzeug: o raio aparece de cima para baixo, troca de paleta e destaca os imports circulares em vermelho](https://raw.githubusercontent.com/Netero-mac/Grafo-neon/main/docs/demo.gif)
 
-Cada fio é um import entre dois arquivos do projeto: quem importa fica em cima, o que é importado fica embaixo. O raio branco no meio é a **maior cadeia de imports** do projeto. Toque num rótulo para acender tudo o que aquele arquivo puxa e ver a lista do que ele importa e de quem o importa.
+Cada fio é um import entre dois arquivos do projeto: quem importa fica em cima, o que é importado fica embaixo. O raio branco no meio é a **maior cadeia de imports** do projeto. Toque num rótulo para acender tudo o que aquele arquivo puxa e ver a lista do que ele importa e de quem o importa. No computador, basta passar o mouse sobre um nome ou um ponto: só as ligações diretas daquele arquivo ficam acesas e o resto apaga.
 
 ## Como usar
 
@@ -41,6 +41,12 @@ O painel **O que mudou** lista as mudanças e avisa quando um import novo entra 
 Como no GitHub, a comparação parte do ancestral comum dos dois ramos: o que mudou no ramo base depois não aparece como mudança do PR. Arquivos iguais nas duas versões são baixados uma vez só. Comparar gasta 3 ou 4 consultas da API do GitHub.
 
 **Repositório privado:** abra **Repositório privado? Use um token** e cole um token *fine-grained* só de leitura. Para criar, em [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens/new) escolha os repositórios e dê **Contents: Read-only**. O token fica só no seu navegador (na sessão, ou guardado se você marcar **Lembrar**) e vai apenas para `api.github.com`. Com ele, o limite também sobe para 5.000 consultas por hora.
+
+### Imports que rodam e imports leves
+
+Alguns imports não rodam quando o programa carrega: os que ficam dentro de `if TYPE_CHECKING:` ou `import type` (só para o verificador de tipos), os de dentro de funções e as referências implícitas do mesmo pacote. O Grafo neon chama esses de **leves**. Eles aparecem no desenho, mais fracos, mas por padrão não contam para os ciclos, a maior cadeia, o raio-X e o roteiro de leitura. Assim, Alertas e Roteiro sempre usam o mesmo critério.
+
+Em projetos que usam muito `TYPE_CHECKING`, como o Flask, contar os leves junta quase tudo num só bloco e a ordem de leitura some. Se quiser ver assim mesmo, marque **Contar imports só de tipo e de dentro de funções** em **Ajustes** (no terminal, `grafo-neon roteiro --com-leves`).
 
 ### Como a página é organizada
 
@@ -267,6 +273,7 @@ Para quem chega num projeto novo: o painel **Roteiro de leitura** sugere uma ord
 - Começa pela **base**: arquivos que não importam nada do projeto.
 - Cada arquivo vem **depois do que ele importa**. A camada de um arquivo é 1 + a maior camada do que ele importa.
 - Arquivos que se importam em círculo aparecem juntos, marcados com ↻.
+- Só contam os imports que rodam no carregamento, como em Alertas (veja [Imports que rodam e imports leves](#imports-que-rodam-e-imports-leves)).
 - Dentro da camada, primeiro vem o arquivo de que mais coisa depende.
 
 **Copiar roteiro** copia a lista inteira como tarefas em Markdown (`- [ ] arquivo`), para colar numa issue ou no seu caderno e ir marcando. Na ficha de cada arquivo, **Para entender, leia antes** mostra só o que é preciso ler antes daquele arquivo, na mesma ordem.
@@ -277,6 +284,7 @@ No terminal:
 grafo-neon roteiro                          # o projeto todo, por camadas
 grafo-neon roteiro --arquivo app/views.py   # só o que ler antes de app/views.py
 grafo-neon roteiro --markdown ROTEIRO.md    # lista de tarefas para ir marcando
+grafo-neon roteiro --com-leves              # conta também imports só de tipo e de dentro de funções
 ```
 
 ## Como funciona

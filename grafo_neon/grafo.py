@@ -139,15 +139,18 @@ def ciclo_de_pacote(caminhos, membros, arestas) -> bool:
     sub = [(idx[e[0]], idx[e[1]], e[2] if len(e) > 2 else False) for e in arestas if e[0] in idx and e[1] in idx]
     return not ciclos(len(resto), sub)["grupos"]
 
-def roteiro(n: int, arestas, caminhos, alvo: int | None = None) -> list[dict]:
+def roteiro(n: int, arestas, caminhos, alvo: int | None = None, leves: bool = False) -> list[dict]:
     """Roteiro de leitura: uma ordem para ler o projeto de baixo para cima.
 
-    Cada arquivo vem depois do que ele importa (todos os imports, leves também); arquivos que se
+    Cada arquivo vem depois do que ele importa (só os imports que rodam no carregamento, como nos ciclos;
+    com leves=True, também os só de tipo e os de dentro de funções); arquivos que se
     importam em círculo ficam juntos. Camada 1 = não importa nenhum arquivo do projeto; a camada de
     um arquivo é 1 + a maior camada do que ele importa. Dentro da camada, primeiro o que mais coisa
     usa. Com `alvo`, só o que ele precisa (direta ou indiretamente), terminando nele.
     Devolve [{"i", "camada", "ciclo"}], igual ao G.roteiro do grafo.js.
     """
+    if not leves:
+        arestas = [e for e in arestas if not (len(e) > 2 and e[2])]
     comp = ciclos(n, [(e[0], e[1], False) for e in arestas])["comp"]
     nc = max(comp, default=-1) + 1
     membros = [[] for _ in range(nc)]
