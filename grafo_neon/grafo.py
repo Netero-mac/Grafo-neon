@@ -123,6 +123,22 @@ def alcance(n: int, arestas) -> tuple[list[int], list[int]]:
 
 
 
+
+def ciclo_de_pacote(caminhos, membros, arestas) -> bool:
+    """Ciclo "de pacote" do Python: o __init__.py importa módulos do próprio pacote (muitas vezes no fim, de
+    propósito, como num app Flask pequeno) e eles importam o pacote de volta. Igual ao G.cicloDePacote do grafo.js."""
+    inits = [i for i in membros if caminhos[i] == "__init__.py" or caminhos[i].endswith("/__init__.py")]
+    if len(inits) != 1:
+        return False
+    ini = inits[0]
+    pasta = caminhos[ini][: -len("__init__.py")]
+    if not all(i == ini or caminhos[i].startswith(pasta) for i in membros):
+        return False
+    resto = [i for i in membros if i != ini]
+    idx = {v: k for k, v in enumerate(resto)}
+    sub = [(idx[e[0]], idx[e[1]], e[2] if len(e) > 2 else False) for e in arestas if e[0] in idx and e[1] in idx]
+    return not ciclos(len(resto), sub)["grupos"]
+
 def roteiro(n: int, arestas, caminhos, alvo: int | None = None) -> list[dict]:
     """Roteiro de leitura: uma ordem para ler o projeto de baixo para cima.
 

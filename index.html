@@ -31,7 +31,8 @@
     <details class="ajustes" id="ajustes">
       <summary aria-label="Ajustes"><svg class="icone" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h8M15 5h2M3 10h2M9 10h8M3 15h10M17 15h0"/><circle cx="13" cy="5" r="2"/><circle cx="7" cy="10" r="2"/><circle cx="15" cy="15" r="2"/></svg><span>Ajustes</span></summary>
       <div class="menu">
-        <label class="opcao"><input type="checkbox" id="semTestes" checked> Ignorar testes ao desenhar</label>
+        <label class="opcao"><input type="checkbox" id="semTestes" checked> Ignorar testes</label>
+        <label class="opcao"><input type="checkbox" id="semExemplos" checked> Ignorar exemplos e documentação</label>
         <button type="button" id="semente">Desenhar com outra forma</button>
         <div class="acoes" id="acoes">
           <p class="menu-tit">Baixar imagem</p>
@@ -131,8 +132,12 @@
       <section class="bloco mortos" id="rxMortos" aria-labelledby="mortosTitulo" hidden>
         <h3 id="mortosTitulo">Possível código morto</h3>
         <p id="rxMortosResumo"></p>
-        <p class="sub-bloco">Ninguém importa estes arquivos, nenhum outro cita o nome deles entre aspas e eles não parecem ponto de entrada. Confira antes de apagar: o framework ainda pode carregá-los por reflexão ou configuração.</p>
+        <p class="sub-bloco" id="rxMortosExpl">Ninguém importa estes arquivos, nenhum outro cita o nome deles entre aspas e eles não parecem ponto de entrada. Confira antes de apagar: o framework ainda pode carregá-los por reflexão ou configuração.</p>
         <div class="chips" id="rxMortosLista"></div><p class="rx-fora" id="rxMortosFora" hidden></p>
+        <details class="publicos" id="rxPublicos" hidden><summary></summary>
+          <p class="sub-bloco">O projeto parece uma biblioteca: quem instala o pacote pode importar estes módulos direto (como <code>from flask.views import MethodView</code>), então não contam como código morto. Arquivos com nome começando em <code>_</code> são tratados como privados.</p>
+          <div class="chips" id="rxPublicosLista"></div>
+        </details>
       </section>
     </div>
 

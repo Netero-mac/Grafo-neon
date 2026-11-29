@@ -287,6 +287,7 @@ def principal(argv=None) -> int:
     p.add_argument("--base", required=True, help="commit, ramo ou tag de comparação, como origin/main")
     p.add_argument("--head", help="compara com outra versão do git em vez da pasta atual")
     p.add_argument("--sem-testes", action="store_true", help="ignora pastas e arquivos de teste")
+    p.add_argument("--sem-exemplos", action="store_true", help="ignora exemplos e documentação (examples/, docs/, demo/…)")
     p.add_argument("--markdown", metavar="ARQUIVO", help="salva o relatório em Markdown (o texto do comentário no PR)")
     p.add_argument("--json", metavar="ARQUIVO", help="salva o resultado em JSON")
     p.add_argument("--html", metavar="ARQUIVO", help="salva a página do grafo da versão atual, com o que mudou desenhado")
@@ -309,17 +310,17 @@ def principal(argv=None) -> int:
         base_dir = Path(tmp) / "base"
         exportar(topo, a.base, base_dir)
         alvo = base_dir / sub if sub else base_dir
-        analise_antes = analisar_pasta(alvo, a.sem_testes) if alvo.is_dir() else vazio
+        analise_antes = analisar_pasta(alvo, a.sem_testes, sem_exemplos=a.sem_exemplos) if alvo.is_dir() else vazio
         if a.head:
             head_dir = Path(tmp) / "head"
             exportar(topo, a.head, head_dir)
             raiz_depois = head_dir / sub if sub else head_dir
-            analise_depois = analisar_pasta(raiz_depois, a.sem_testes) if raiz_depois.is_dir() else vazio
+            analise_depois = analisar_pasta(raiz_depois, a.sem_testes, sem_exemplos=a.sem_exemplos) if raiz_depois.is_dir() else vazio
         else:
             prefixo = sub + "/" if sub else ""
             permitidos = {c[len(prefixo):] for c in arquivos_do_git(topo) if c.startswith(prefixo)}
             raiz_depois = pasta
-            analise_depois = analisar_pasta(pasta, a.sem_testes, permitidos)
+            analise_depois = analisar_pasta(pasta, a.sem_testes, permitidos, a.sem_exemplos)
         prefixo = sub + "/" if sub else ""
 
         antes, depois = por_caminho(analise_antes), por_caminho(analise_depois)

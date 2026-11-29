@@ -42,8 +42,28 @@ class TestAnalisador(unittest.TestCase):
                 d = grafo_neon.montar_grafo(FIXTURES / nome, False, 600, None)
                 self.assertEqual(d["semUso"], ESPERADO[nome]["semUso"])
                 self.assertEqual(d["nSemUso"], len(ESPERADO[nome]["semUso"]))
+                self.assertEqual(d["semUsoPublico"], ESPERADO[nome].get("semUsoPublico", []))
         # o corte do desenho não muda a lista: ela é calculada com todos os arquivos
         self.assertEqual(grafo_neon.montar_grafo(FIXTURES / "js", False, 2, None)["semUso"], ESPERADO["js"]["semUso"])
+
+    def test_biblioteca_sem_exemplos(self):
+        # sem examples/, o módulo público views.py fica sem uso interno, mas não vira código morto
+        d = grafo_neon.montar_grafo(FIXTURES / "pybib", False, 600, None, sem_exemplos=True)
+        esp = ESPERADO["pybib"]["semExemplos"]
+        self.assertEqual((d["semUso"], d["semUsoPublico"], len(d["nos"])), (esp["semUso"], esp["semUsoPublico"], esp["nos"]))
+        self.assertFalse(any(n["c"].startswith("examples/") for n in d["nos"]))
+        # só exemplos: o filtro não deixa a pasta vazia
+        self.assertTrue(grafo_neon.analisar_pasta(FIXTURES / "pybib" / "examples", sem_exemplos=True)["nos"])
+
+    def test_ciclo_de_pacote(self):
+        from grafo_neon.grafo import ciclo_de_pacote, ciclos
+        def grupos(nome):
+            d = grafo_neon.montar_grafo(FIXTURES / nome, False, 600, None)
+            ar = [(e[0], e[1], len(e) > 2) for e in d["arestas"]]
+            c = [n["c"] for n in d["nos"]]
+            return [ciclo_de_pacote(c, gr["nos"], ar) for gr in ciclos(len(c), ar)["grupos"]]
+        self.assertEqual(grupos("pybib"), [True])
+        self.assertEqual(grupos("python"), [False])   # modelos <-> nucleo: ciclo de verdade
 
     def test_pontos_de_entrada(self):
         for caminho, ling, conteudo, esperado in ESPERADO["_entradas"]:
@@ -268,6 +288,12 @@ class TestVerificar(unittest.TestCase):
         self.assertIn("2 imports quebram as regras", r.stdout)
         self.assertIn("models não pode importar services (ordem das camadas)", r.stdout)
 
+    def test_ciclo_de_pacote_e_explicado(self):
+        r = self.rodar(str(FIXTURES / "pybib"))
+        self.assertIn("pacote/__init__.py -> pacote/rotas.py -> pacote/__init__.py  (idioma de pacote do Python", r.stdout)
+        r = self.rodar(str(FIXTURES / "pybib"), "--sem-exemplos")
+        self.assertNotIn("examples/", r.stdout)
+
     def test_ciclos_so_falham_quando_pedido(self):
         r = self.rodar(str(FIXTURES / "python"))
         self.assertEqual(r.returncode, 0)  # código morto só avisa
@@ -382,6 +408,12 @@ class TestParidadeComOSite(unittest.TestCase):
                 self.assertEqual(texto(js), texto(py))
                 self.assertEqual(sorted((n["c"], n["n"]) for n in js["nos"]), sorted((n["c"], n["n"]) for n in py["nos"]))
                 self.assertEqual(js["semUso"], py["semUso"])
+                self.assertEqual(js["semUsoPublico"], py["semUsoPublico"])
+        r = subprocess.run(["node", str(RAIZ / "testes" / "ferramentas" / "analisar.js"), str(FIXTURES / "pybib"), "--sem-exemplos"],
+                           capture_output=True, text=True, check=True)
+        js = json.loads(r.stdout)
+        py = grafo_neon.montar_grafo(FIXTURES / "pybib", False, 600, None, sem_exemplos=True)
+        self.assertEqual((texto(js), js["semUso"], js["semUsoPublico"]), (texto(py), py["semUso"], py["semUsoPublico"]))
 
     def test_mesmo_roteiro_de_leitura(self):
         from grafo_neon.grafo import roteiro

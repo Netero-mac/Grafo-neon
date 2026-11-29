@@ -15,6 +15,9 @@ inputs:
   ignorar-testes:
     description: Deixa pastas e arquivos de teste de fora.
     default: "true"
+  ignorar-exemplos:
+    description: Deixa exemplos e documentação de fora (examples/, docs/, demo/, samples/).
+    default: "true"
   falhar-com-ciclo-novo:
     description: Falha o job quando a mudança cria um ciclo de imports.
     default: "false"
@@ -63,6 +66,7 @@ runs:
         PASTA: ${{ inputs.pasta }}
         BASE: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
         IGNORAR_TESTES: ${{ inputs.ignorar-testes }}
+        IGNORAR_EXEMPLOS: ${{ inputs.ignorar-exemplos }}
         FALHAR: ${{ inputs.falhar-com-ciclo-novo }}
         FALHAR_REGRA: ${{ inputs.falhar-com-regra }}
         LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -83,6 +87,7 @@ runs:
         fi
         opcoes=()
         [ "$IGNORAR_TESTES" = "true" ] && opcoes+=(--sem-testes)
+        [ "$IGNORAR_EXEMPLOS" = "true" ] && opcoes+=(--sem-exemplos)
         [ "$FALHAR" = "true" ] && opcoes+=(--falhar-com-ciclo-novo)
         [ "$FALHAR_REGRA" = "true" ] && opcoes+=(--falhar-com-regra)
         set +e

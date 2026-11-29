@@ -1,6 +1,6 @@
 {
   "_sobre": "Imports esperados em cada projeto de testes/fixtures, escritos à mão. '(leve)' = ligação que não é um import de carregamento: import só de tipo, dentro de função ou dinâmico, referência implícita dentro do mesmo pacote/namespace, ou declaração 'mod' do Rust. Leves não contam para ciclos.",
-  "_sobre_semUso": "semUso = possível código morto: ninguém importa, ninguém cita o nome entre aspas e não é ponto de entrada. _entradas = casos [caminho, linguagem, texto, é ponto de entrada?]; _citados = casos [texto, linguagem, nomes citados]. Os dois analisadores conferem os mesmos casos. _roteiro_python = [camada, arquivo] na ordem do roteiro de leitura (todos os imports; ciclos juntos).",
+  "_sobre_semUso": "semUso = possível código morto: ninguém importa, ninguém cita o nome entre aspas e não é ponto de entrada. _entradas = casos [caminho, linguagem, texto, é ponto de entrada?]; _citados = casos [texto, linguagem, nomes citados]. Os dois analisadores conferem os mesmos casos. _roteiro_python = [camada, arquivo] na ordem do roteiro de leitura (todos os imports; ciclos juntos). pybib = biblioteca (tem pyproject.toml): semExemplos mostra o resultado sem examples/, com o módulo público separado.",
   "_entradas": [
     ["src/main.rs", "rust", "", true],
     ["src/bin/ferramenta.rs", "rust", "", true],
@@ -31,7 +31,8 @@
     ["routes/web.php", "php", "", true],
     ["database/seeders/Inicial.php", "php", "", true],
     ["app/Support/Ajuda.php", "php", "", false],
-    ["tests/test_x.py", "python", "", true]
+    ["tests/test_x.py", "python", "", true],
+    ["docs/conf.py", "python", "project = 'x'", true]
   ],
   "_citados": [
     ["PLUGINS = (\"app.extra\", \"doctest\")  # \"solto\" no comentário não conta", "python", ["app", "doctest", "extra"]],
@@ -225,5 +226,37 @@
     "ciclos": [],
     "soltos": [],
     "semUso": []
+  },
+  "pybib": {
+    "arestas": [
+      "examples/demo/ajuda.py -> pacote/nucleo.py",
+      "examples/demo/app.py -> examples/demo/ajuda.py",
+      "examples/demo/app.py -> pacote/views.py",
+      "pacote/__init__.py -> pacote/nucleo.py",
+      "pacote/__init__.py -> pacote/rotas.py",
+      "pacote/_velho.py -> pacote/nucleo.py",
+      "pacote/rotas.py -> pacote/__init__.py",
+      "pacote/views.py -> pacote/nucleo.py"
+    ],
+    "ciclos": [
+      [
+        "pacote/__init__.py",
+        "pacote/rotas.py"
+      ]
+    ],
+    "soltos": [],
+    "semUso": [
+      "pacote/_velho.py"
+    ],
+    "semUsoPublico": [],
+    "semExemplos": {
+      "semUso": [
+        "pacote/_velho.py"
+      ],
+      "semUsoPublico": [
+        "pacote/views.py"
+      ],
+      "nos": 5
+    }
   }
 }

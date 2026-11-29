@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from . import analisar_pasta, sem_uso
-from .grafo import ciclos
+from .grafo import ciclo_de_pacote, ciclos
 from .regras import achar_config, avaliar, carregar
 
 
@@ -23,6 +23,7 @@ def principal(argv=None) -> int:
     p.add_argument("pasta", nargs="?", default=".", help="pasta do projeto (padrão: a atual)")
     p.add_argument("--regras", metavar="ARQUIVO", help="arquivo de regras (padrão: grafo-neon.json na pasta)")
     p.add_argument("--sem-testes", action="store_true", help="ignora pastas e arquivos de teste")
+    p.add_argument("--sem-exemplos", action="store_true", help="ignora exemplos e documentação (examples/, docs/, demo/…)")
     p.add_argument("--falhar-com-ciclo", action="store_true",
                    help='falha com qualquer ciclo de imports, mesmo sem "ciclos": "proibidos" no arquivo')
     p.add_argument("--json", metavar="ARQUIVO", help="salva o resultado em JSON")
@@ -31,14 +32,16 @@ def principal(argv=None) -> int:
     pasta = Path(a.pasta)
     if not pasta.is_dir():
         raise SystemExit(f"Pasta não encontrada: {pasta}")
-    analise = analisar_pasta(pasta, a.sem_testes)
+    analise = analisar_pasta(pasta, a.sem_testes, sem_exemplos=a.sem_exemplos)
     caminhos = [n["caminho"] for n in analise["nos"]]
     arestas = [(x, y, leve) for (x, y), leve in analise["arestas"].items()]
     arquivo = Path(a.regras) if a.regras else achar_config(pasta)
     if a.regras and not arquivo.is_file():
         raise SystemExit(f"Arquivo de regras não encontrado: {arquivo}")
     res = avaliar(carregar(arquivo), caminhos, arestas) if arquivo else None
-    grupos = [[caminhos[i] for i in g["caminho"]] for g in ciclos(len(caminhos), arestas)["grupos"]]
+    grupos_ciclo = ciclos(len(caminhos), arestas)["grupos"]
+    grupos = [[caminhos[i] for i in g["caminho"]] for g in grupos_ciclo]
+    de_pacote = [ciclo_de_pacote(caminhos, g["nos"], arestas) for g in grupos_ciclo]
     proibidos = a.falhar_com_ciclo or bool(res and res["ciclos_proibidos"])
 
     falhou = False
@@ -62,8 +65,8 @@ def principal(argv=None) -> int:
         marca = "[erro]" if proibidos else "[aviso]"
         falhou = falhou or proibidos
         print(f"{marca} {len(grupos)} {'grupo' if len(grupos) == 1 else 'grupos'} de imports circulares:")
-        for g in grupos:
-            print("  " + " -> ".join(g))
+        for g, pac in zip(grupos, de_pacote):
+            print("  " + " -> ".join(g) + ("  (idioma de pacote do Python: o __init__.py importa os módulos de propósito)" if pac else ""))
     else:
         print("[ok] Nenhum ciclo de imports.")
     mortos = sem_uso(analise)

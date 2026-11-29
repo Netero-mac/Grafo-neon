@@ -38,6 +38,8 @@ PASTAS_IGNORADAS = {
     ".nuxt", "generated", "site-packages", "obj",
 }
 PASTAS_TESTE = {"test", "tests", "testing", "teste", "testes", "fixtures", "androidTest", "__tests__", "spec"}
+# exemplos e documentação: código que acompanha o projeto, mas não é o projeto (como examples/ no Flask)
+PASTAS_EXEMPLO = {"examples", "example", "exemplos", "exemplo", "docs", "doc", "demo", "demos", "samples", "sample"}
 RE_ARQ_TESTE = re.compile(
     r"(test_.*\.py|.*_test\.(py|go|dart)|conftest\.py|.*Tests?\.(kt|java|php|cs)|.*\.(test|spec)\.[jt]sx?)$"
 )
@@ -61,7 +63,7 @@ NOMES_ENTRADA = {"main", "index", "app", "server", "cli", "__main__", "__init__"
                  "conftest", "program", "startup", "build", "artisan", "lib", "mod", "assemblyinfo"}
 PASTAS_ENTRADA = {"bin", "scripts", "migrations", "pages", "routes", "config", "database", "examples", "benches",
                   "public", "cmd", "console", "listeners", "policies", "providers", "bootstrap"}
-NOMES_ENTRADA_PY = {"settings", "urls", "admin", "apps", "models", "tasks"}  # Django e Celery carregam pelo nome
+NOMES_ENTRADA_PY = {"settings", "urls", "admin", "apps", "models", "tasks", "conf"}  # Django, Celery e Sphinx carregam pelo nome
 NEXT_ESPECIAIS = {"page", "layout", "route", "middleware", "loading", "error", "not-found", "template", "default"}
 RE_ENTRADA = {
     "python": re.compile(r"""if\s+__name__\s*==\s*['"]__main__['"]"""),
@@ -101,6 +103,24 @@ def nomes_citados(texto: str, ling: str = "") -> set[str]:
     return nomes
 
 
+# Numa biblioteca, um módulo que ninguém importa por dentro ainda pode ser usado por quem instala o pacote
+# (from flask.views import MethodView). Esses ficam numa lista à parte, sem contar como código morto.
+ARQUIVOS_PACOTE_PY = ("pyproject.toml", "setup.py", "setup.cfg")
+
+
+def eh_publico(caminho: str, ling: str, biblioteca_py: bool, app_dart: bool) -> bool:
+    """caminho relativo à pasta do projeto, com /. As mesmas regras do G.ehPublico no analisador.js."""
+    partes = caminho.split("/")
+    if ling == "python":
+        # _interno.py e _pasta/ são privados; exemplos e documentação não fazem parte do pacote
+        return biblioteca_py and not any(p.startswith("_") for p in partes) and not any(p in PASTAS_EXEMPLO for p in partes[:-1])
+    if ling == "dart":   # pacote Dart: lib/ é público, lib/src/ é privado
+        return not app_dart and len(partes) > 1 and partes[0] == "lib" and partes[1] != "src"
+    if ling == "c":      # cabeçalhos em include/ são a interface da biblioteca
+        return "include" in partes[:-1] and partes[-1].lower().endswith((".h", ".hh", ".hpp", ".hxx"))
+    return False
+
+
 def eh_teste(caminho: str) -> bool:
     partes = caminho.split("/")
     return any(p in PASTAS_TESTE for p in partes[:-1]) or bool(RE_ARQ_TESTE.match(partes[-1]))
@@ -129,7 +149,7 @@ def eh_entrada(caminho: str, ling: str, texto: str) -> bool:
 
 # ---------------------------------------------------------------- coleta
 
-def coletar(raiz: Path, sem_testes: bool, permitidos=None):
+def coletar(raiz: Path, sem_testes: bool, permitidos=None, sem_exemplos: bool = False):
     """Devolve (arquivos de código [(caminho, linguagem)], arquivos de configuração [caminho]).
     permitidos: conjunto opcional de caminhos relativos (com /) aceitos, por exemplo os que o git conhece."""
     achados, configs = [], []
@@ -138,6 +158,7 @@ def coletar(raiz: Path, sem_testes: bool, permitidos=None):
             d for d in subpastas
             if d not in PASTAS_IGNORADAS and not d.startswith(".")
             and not (sem_testes and d in PASTAS_TESTE)
+            and not (sem_exemplos and d in PASTAS_EXEMPLO)
         )
         for nome in sorted(nomes):
             if permitidos is not None and (Path(pasta) / nome).relative_to(raiz).as_posix() not in permitidos:
@@ -785,10 +806,12 @@ def nomes_curtos(nos):
     return rot
 
 
-def analisar_pasta(raiz: Path, sem_testes: bool = False, permitidos=None) -> dict:
+def analisar_pasta(raiz: Path, sem_testes: bool = False, permitidos=None, sem_exemplos: bool = False) -> dict:
     """Grafo completo da pasta, sem cortes: {"nos": [{caminho, ling, partes, sep}], "arestas": {(a, b): leve}, "lidos"}.
     É a base do desenho e das verificações (comparar, regras, impacto)."""
-    arquivos, configs = coletar(raiz, sem_testes, permitidos)
+    arquivos, configs = coletar(raiz, sem_testes, permitidos, sem_exemplos)
+    if sem_exemplos and not arquivos:   # o projeto inteiro é de exemplos: lê tudo
+        arquivos, configs = coletar(raiz, sem_testes, permitidos)
     # mesma ordem do site (por caminho), para os empates "o primeiro vence" darem o mesmo resultado
     arquivos.sort(key=lambda x: x[0].relative_to(raiz).as_posix())
     configs.sort(key=lambda c: c.relative_to(raiz).as_posix())
@@ -807,12 +830,18 @@ def analisar_pasta(raiz: Path, sem_testes: bool = False, permitidos=None) -> dic
         for i, _, texto in itens:
             for p in nomes_citados(texto, ling):
                 citados[p] = -1 if p in citados else i  # -1: citado por mais de um arquivo
-    return {"nos": nos, "arestas": arestas, "lidos": len(arquivos), "entradas": entradas, "citados": citados}
+    biblioteca_py = any((raiz / n).is_file() for n in ARQUIVOS_PACOTE_PY)
+    app_dart = (raiz / "lib" / "main.dart").is_file()
+    publicos = {i for i, n in enumerate(nos) if eh_publico(n["caminho"], n["ling"], biblioteca_py, app_dart)}
+    return {"nos": nos, "arestas": arestas, "lidos": len(arquivos), "entradas": entradas, "citados": citados,
+            "publicos": publicos}
 
 
-def sem_uso(analise: dict) -> list[str]:
-    """Possível código morto: arquivos que nenhum outro importa e que não são ponto de entrada."""
+def sem_uso(analise: dict, publicos: bool = False) -> list[str]:
+    """Possível código morto: arquivos que nenhum outro importa e que não são ponto de entrada.
+    Com publicos=True, devolve os que ficaram de fora por serem módulos públicos de uma biblioteca."""
     importados = {b for (_, b) in analise["arestas"]}
+    pub = analise.get("publicos", set())
     entradas, citados = analise.get("entradas", set()), analise.get("citados", {})
 
     def citado(i, caminho):
@@ -820,12 +849,14 @@ def sem_uso(analise: dict) -> list[str]:
         return quem is not None and quem != i  # citado por outro arquivo (não só por ele mesmo)
 
     return sorted(n["caminho"] for i, n in enumerate(analise["nos"])
-                  if n.get("ling") and i not in importados and i not in entradas and not citado(i, n["caminho"]))
+                  if n.get("ling") and i not in importados and i not in entradas and not citado(i, n["caminho"])
+                  and (i in pub) == publicos)
 
 
-def montar_grafo(raiz: Path, sem_testes: bool, max_nos: int, titulo: str | None, analise: dict | None = None):
+def montar_grafo(raiz: Path, sem_testes: bool, max_nos: int, titulo: str | None, analise: dict | None = None,
+                 sem_exemplos: bool = False):
     """Dados da página: o grafo cortado nos `max_nos` arquivos mais ligados, com nomes curtos."""
-    analise = analise or analisar_pasta(raiz, sem_testes)
+    analise = analise or analisar_pasta(raiz, sem_testes, sem_exemplos=sem_exemplos)
     nos, arestas = analise["nos"], analise["arestas"]
 
     grau = Counter()
@@ -868,6 +899,8 @@ def montar_grafo(raiz: Path, sem_testes: bool, max_nos: int, titulo: str | None,
     }
     mortos = sem_uso(analise)
     dados["semUso"], dados["nSemUso"] = mortos[:300], len(mortos)
+    pubs = sem_uso(analise, publicos=True)
+    dados["semUsoPublico"], dados["nSemUsoPublico"] = pubs[:300], len(pubs)
     if config is not None:
         dados["config"] = config
     return dados
@@ -909,13 +942,14 @@ def desenhar(argv=None):
     p.add_argument("--titulo", help="título mostrado na página (padrão: nome da pasta)")
     p.add_argument("--max-nos", type=int, default=600, help="limite de arquivos no desenho (padrão 600)")
     p.add_argument("--sem-testes", action="store_true", help="ignora pastas e arquivos de teste")
+    p.add_argument("--sem-exemplos", action="store_true", help="ignora exemplos e documentação (examples/, docs/, demo/…)")
     p.add_argument("--json", action="store_true", help="também salva o grafo em .json")
     a = p.parse_args(argv)
 
     raiz = Path(a.repo).expanduser()
     if not raiz.is_dir():
         sys.exit(f"Pasta não encontrada: {raiz}")
-    dados = montar_grafo(raiz, a.sem_testes, a.max_nos, a.titulo)
+    dados = montar_grafo(raiz, a.sem_testes, a.max_nos, a.titulo, sem_exemplos=a.sem_exemplos)
     if not dados["arestas"]:
         print(f"Aviso: li {dados['lidos']} arquivos, mas não achei imports entre eles.", file=sys.stderr)
     Path(a.saida).write_text(gerar_html(dados), encoding="utf-8")
@@ -1040,8 +1074,12 @@ MODELO_HTML = r"""<!DOCTYPE html>
       <section class="bloco mortos" id="rxMortos" aria-labelledby="mortosTitulo" hidden>
         <h3 id="mortosTitulo">Possível código morto</h3>
         <p id="rxMortosResumo"></p>
-        <p class="sub-bloco">Ninguém importa estes arquivos, nenhum outro cita o nome deles entre aspas e eles não parecem ponto de entrada. Confira antes de apagar: o framework ainda pode carregá-los por reflexão ou configuração.</p>
+        <p class="sub-bloco" id="rxMortosExpl">Ninguém importa estes arquivos, nenhum outro cita o nome deles entre aspas e eles não parecem ponto de entrada. Confira antes de apagar: o framework ainda pode carregá-los por reflexão ou configuração.</p>
         <div class="chips" id="rxMortosLista"></div><p class="rx-fora" id="rxMortosFora" hidden></p>
+        <details class="publicos" id="rxPublicos" hidden><summary></summary>
+          <p class="sub-bloco">O projeto parece uma biblioteca: quem instala o pacote pode importar estes módulos direto (como <code>from flask.views import MethodView</code>), então não contam como código morto. Arquivos com nome começando em <code>_</code> são tratados como privados.</p>
+          <div class="chips" id="rxPublicosLista"></div>
+        </details>
       </section>
     </div>
 

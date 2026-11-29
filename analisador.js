@@ -12,6 +12,8 @@ const PASTAS_IGNORADAS = new Set([
   '.nuxt', 'generated', 'site-packages', 'obj',
 ]);
 const PASTAS_TESTE = new Set(['test', 'tests', 'testing', 'teste', 'testes', 'fixtures', 'androidTest', '__tests__', 'spec']);
+// exemplos e documentação: código que acompanha o projeto, mas não é o projeto (como examples/ no Flask)
+const PASTAS_EXEMPLO = new Set(['examples', 'example', 'exemplos', 'exemplo', 'docs', 'doc', 'demo', 'demos', 'samples', 'sample']);
 const RE_ARQ_TESTE = /^(test_.*\.py|.*_test\.(py|go|dart)|conftest\.py|.*Tests?\.(kt|java|php|cs)|.*\.(test|spec)\.[jt]sx?)$/;
 const EXTENSOES = {
   '.py': 'python', '.php': 'php', '.kt': 'jvm', '.java': 'jvm',
@@ -29,7 +31,7 @@ const NOMES_ENTRADA = new Set(['main', 'index', 'app', 'server', 'cli', '__main_
   'conftest', 'program', 'startup', 'build', 'artisan', 'lib', 'mod', 'assemblyinfo']);
 const PASTAS_ENTRADA = new Set(['bin', 'scripts', 'migrations', 'pages', 'routes', 'config', 'database', 'examples', 'benches',
   'public', 'cmd', 'console', 'listeners', 'policies', 'providers', 'bootstrap']);
-const NOMES_ENTRADA_PY = new Set(['settings', 'urls', 'admin', 'apps', 'models', 'tasks']);   // Django e Celery carregam pelo nome
+const NOMES_ENTRADA_PY = new Set(['settings', 'urls', 'admin', 'apps', 'models', 'tasks', 'conf']);   // Django, Celery e Sphinx carregam pelo nome
 const NEXT_ESPECIAIS = new Set(['page', 'layout', 'route', 'middleware', 'loading', 'error', 'not-found', 'template', 'default']);
 const RE_ENTRADA = {
   python: /if\s+__name__\s*==\s*['"]__main__['"]/,
@@ -58,6 +60,17 @@ G.nomesCitados = function (texto, ling) {
       for (const p of t.slice(1, -1).toLowerCase().split(RE_PARTES_TEXTO)) if (p) s.add(p);
   }
   return s;
+};
+/* Numa biblioteca, um módulo que ninguém importa por dentro ainda pode ser usado por quem instala o pacote
+   (from flask.views import MethodView). Esses ficam numa lista à parte. Iguais ao eh_publico do script. */
+const ARQUIVOS_PACOTE_PY = ['pyproject.toml', 'setup.py', 'setup.cfg'];
+G.ehPublico = function (caminho, ling, bibliotecaPy, appDart) {
+  const partes = caminho.split('/');
+  // _interno.py e _pasta/ são privados; exemplos e documentação não fazem parte do pacote
+  if (ling === 'python') return bibliotecaPy && !partes.some(p => p.startsWith('_')) && !partes.slice(0, -1).some(p => PASTAS_EXEMPLO.has(p));
+  if (ling === 'dart') return !appDart && partes.length > 1 && partes[0] === 'lib' && partes[1] !== 'src';   // lib/src/ é privado
+  if (ling === 'c') return partes.slice(0, -1).includes('include') && /\.(h|hh|hpp|hxx)$/i.test(partes[partes.length - 1]);
+  return false;
 };
 G.ehTeste = function (caminho) {
   const partes = caminho.split('/');
@@ -106,10 +119,10 @@ function normalizar(p) {
 }
 
 /** Linguagem do arquivo, ou null se ele deve ser ignorado. `caminho` é relativo à pasta analisada. */
-G.linguagem = function (caminho, semTestes) {
+G.linguagem = function (caminho, semTestes, semExemplos) {
   const partes = caminho.split('/'), nome = partes.pop();
   for (const d of partes) {
-    if (PASTAS_IGNORADAS.has(d) || d.startsWith('.') || (semTestes && PASTAS_TESTE.has(d))) return null;
+    if (PASTAS_IGNORADAS.has(d) || d.startsWith('.') || (semTestes && PASTAS_TESTE.has(d)) || (semExemplos && PASTAS_EXEMPLO.has(d))) return null;
   }
   if (/\.(blade\.php|d\.ts|min\.js)$/.test(nome)) return null;
   const m = nome.match(/\.[^.]+$/), ling = m && EXTENSOES[m[0]];
@@ -644,8 +657,15 @@ G.analisar = function (arquivos, opcoes) {
   const importados = new Set(pares.map(p => p[1])), citados = new Map();   // nome → arquivo que cita (-1: mais de um)
   lista.forEach((a, i) => { if (nos[i].ling) for (const p of G.nomesCitados(a.texto, nos[i].ling)) citados.set(p, citados.has(p) ? -1 : i); });
   const citado = (i, c) => { const q = citados.get(basename(c).split('.')[0].toLowerCase()); return q !== undefined && q !== i; };
-  const semUso = lista.map((a, i) => (nos[i].ling && !importados.has(i) && !citado(i, a.caminho) &&
-    !G.ehEntrada(relativo(a.caminho, raiz), nos[i].ling, a.texto) ? a.caminho : null)).filter(Boolean).sort();
+  const prefixo = raiz ? raiz + '/' : '', existe = opcoes.existe || (() => false);
+  const bibliotecaPy = ARQUIVOS_PACOTE_PY.some(n => existe(prefixo + n)), appDart = existe(prefixo + 'lib/main.dart');
+  const semUso = [], semUsoPublico = [];
+  lista.forEach((a, i) => {
+    const rel = relativo(a.caminho, raiz);
+    if (!nos[i].ling || importados.has(i) || citado(i, a.caminho) || G.ehEntrada(rel, nos[i].ling, a.texto)) return;
+    (G.ehPublico(rel, nos[i].ling, bibliotecaPy, appDart) ? semUsoPublico : semUso).push(a.caminho);
+  });
+  semUso.sort(); semUsoPublico.sort();
   const maxNos = opcoes.maxNos || 600;
   if (manter.length > maxNos) {
     manter = manter.sort((a, b) => grau.get(b) - grau.get(a)).slice(0, maxNos);
@@ -672,6 +692,8 @@ G.analisar = function (arquivos, opcoes) {
     nSoltos: soltos.length,
     semUso: semUso.slice(0, 300),
     nSemUso: semUso.length,
+    semUsoPublico: semUsoPublico.slice(0, 300),
+    nSemUsoPublico: semUsoPublico.length,
   };
 };
 })();

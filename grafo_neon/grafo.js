@@ -188,6 +188,23 @@ G.regras = function (config, caminhos, arestas) {
   return { camadas: c.camadas.map(x => x[0]), camadaDe, violacoes, erros: c.erros, porCamada, ciclosProibidos: c.ciclosProibidos };
 };
 /**
+ * Ciclo "de pacote" do Python: o __init__.py importa módulos do próprio pacote (muitas vezes no fim, de propósito,
+ * como num app Flask pequeno) e esses módulos importam o pacote de volta. É um idioma conhecido, não um engano.
+ * caminhos: caminho de cada arquivo; membros: índices do grupo; arestas: [[a, b, leve?]].
+ * É de pacote quando há um só __init__.py no grupo, os outros membros estão dentro da pasta dele e,
+ * tirando o __init__.py, não sobra nenhum ciclo. Igual ao ciclo_de_pacote() do grafo.py.
+ */
+G.cicloDePacote = function (caminhos, membros, arestas) {
+  const inits = membros.filter(i => /(^|\/)__init__\.py$/.test(caminhos[i]));
+  if (inits.length !== 1) return false;
+  const ini = inits[0], pasta = caminhos[ini].slice(0, -'__init__.py'.length);
+  if (!membros.every(i => i === ini || caminhos[i].startsWith(pasta))) return false;
+  const resto = membros.filter(i => i !== ini), idx = new Map(resto.map((v, k) => [v, k]));
+  const sub = arestas.filter(e => idx.has(e[0]) && idx.has(e[1])).map(e => [idx.get(e[0]), idx.get(e[1])].concat(e.slice(2)));
+  return G.ciclos(resto.length, sub).grupos.length === 0;
+};
+
+/**
  * Roteiro de leitura: uma ordem para ler o projeto de baixo para cima. Cada arquivo vem depois do que ele
  * importa (todos os imports, leves também); arquivos que se importam em círculo ficam juntos. Camada 1 = não
  * importa nenhum arquivo do projeto; a camada de um arquivo é 1 + a maior camada do que ele importa. Dentro da

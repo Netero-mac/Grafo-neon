@@ -28,7 +28,7 @@ Cole qualquer um destes formatos e toque em **Desenhar**:
 
 Depois de desenhar, o endereço da página vira um link que você pode compartilhar, por exemplo `…/Grafo-neon/?repo=pallets/flask`.
 
-Os testes ficam de fora por padrão. Desmarque **Ignorar testes** para incluí-los.
+Testes, exemplos e documentação (`examples/`, `docs/`, `demo/`, `samples/`) ficam de fora por padrão, para o desenho mostrar o projeto em si. Em **Ajustes**, desmarque **Ignorar testes** ou **Ignorar exemplos e documentação** para incluí-los. Se o repositório só tiver exemplos, eles entram mesmo assim.
 
 **Comparar versões:** com o link de um pull request ou de uma comparação, o site lê as duas versões e desenha a nova com o que mudou:
 
@@ -80,7 +80,10 @@ pip install git+https://github.com/Netero-mac/Grafo-neon   # instala direto do G
 grafo-neon caminho/do/projeto
 grafo-neon caminho/do/projeto -o meu_grafo.html --titulo "Meu App"
 grafo-neon caminho/do/projeto --sem-testes --max-nos 300 --json
+grafo-neon caminho/do/projeto --sem-exemplos              # sem examples/, docs/, demo/ e samples/
 ```
+
+No terminal, testes e exemplos entram por padrão; `--sem-testes` e `--sem-exemplos` tiram cada um. As mesmas opções valem para `comparar`, `verificar` e `roteiro`.
 
 Quando o pacote estiver no PyPI, a instalação vira `pip install grafo-neon`. Sem instalar nada, dá para rodar `python3 -m grafo_neon caminho/do/projeto` na pasta deste repositório.
 
@@ -121,6 +124,7 @@ jobs:
 | `pasta` | `.` | pasta do projeto dentro do repositório |
 | `base` | base do PR | versão de comparação (commit, ramo ou tag) |
 | `ignorar-testes` | `true` | deixa testes de fora |
+| `ignorar-exemplos` | `true` | deixa exemplos e documentação de fora |
 | `falhar-com-ciclo-novo` | `false` | falha o job quando a mudança cria um ciclo |
 | `falhar-com-regra` | `false` | falha o job quando a mudança quebra uma regra do `grafo-neon.json` |
 | `comentar` | `true` | comenta no PR; sem permissão (PR de fork), o relatório fica só no resumo do job |
@@ -211,6 +215,8 @@ Só entram ligações **entre arquivos do próprio projeto**. Bibliotecas extern
 
 Quando um grupo de arquivos se importa em círculo (A importa B, que importa C, que importa A), os fios desse grupo ficam **vermelhos**. Na categoria **Alertas**, a lista mostra cada grupo com um ciclo de exemplo, e o botão **Destacar ciclos** apaga o resto do desenho.
 
+Um caso aparece separado: o **idioma de pacote do Python**, comum em apps Flask, em que o `__init__.py` cria o app e importa os módulos no fim, de propósito, e os módulos importam o pacote de volta (`js_example → js_example.views → js_example`). Ele continua desenhado em vermelho, porque é um ciclo de verdade, mas vem com a explicação e não conta no número de alertas. Conta como idioma de pacote quando há um só `__init__.py` no grupo, os outros arquivos estão dentro do pacote dele e, sem o `__init__.py`, não sobra ciclo nenhum.
+
 Só contam os imports que rodam no carregamento. Ficam de fora:
 
 - em Python, imports dentro de funções e dentro de `if TYPE_CHECKING:`;
@@ -243,6 +249,12 @@ Não entram na lista:
 - **pontos de entrada pelo conteúdo:** `if __name__ == "__main__"`, `func main` em Go (`package main`), `fun main`, `void main`, Activities e Services do Android, `@SpringBootApplication`, `@RestController`, `@Service`, controllers do ASP.NET;
 - **arquivos citados pelo nome entre aspas** em outro arquivo, como os plugins do pytest (`"doctest"`) ou um módulo carregado com `"app.plugins.extra"`. Textos dentro de comentários não contam;
 - arquivos `.c`/`.cpp`, que são compilados direto (só cabeçalhos `.h` podem aparecer).
+
+**Bibliotecas:** num projeto que é uma biblioteca, um módulo que ninguém importa por dentro ainda pode ser usado por quem instala o pacote (como `from flask.views import MethodView`). Esses módulos aparecem à parte, em **módulos públicos sem uso interno**, e não contam como alerta. Conta como biblioteca:
+
+- em Python, um projeto com `pyproject.toml`, `setup.py` ou `setup.cfg`; arquivos e pastas começando com `_` continuam sendo tratados como privados;
+- em Dart, um pacote sem `lib/main.dart`: o que está em `lib/` é público e `lib/src/` é privado;
+- em C/C++, os cabeçalhos dentro de `include/`.
 
 É "possível" porque o framework ainda pode carregar um arquivo por reflexão ou configuração. Confira antes de apagar. Toque num arquivo da lista para vê-lo no desenho; a ficha avisa quando ele está nessa situação.
 

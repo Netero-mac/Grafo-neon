@@ -168,6 +168,18 @@ summary::-webkit-details-marker{display:none}
 .mortos .chip{border-style:dotted}
 .regras-camadas{font-size:13px;color:var(--dim)!important}
 .regras-erros{color:#ffb4a0!important}
+.nota-pacote{color:var(--dim)}
+.ciclos li.de-pacote{opacity:.8}
+.ciclos li.de-pacote .chip{border-style:dashed;border-color:var(--linha2)}
+.ciclos li.de-pacote .seta{color:var(--dim)}
+.publicos{margin-top:14px;border-top:1px solid var(--linha)}
+.publicos>summary{display:flex;align-items:center;gap:8px;min-height:42px;font-size:14px;font-weight:500;color:#ddd3e8}
+.publicos>summary::before{content:"▸";display:inline-block;font-size:.8em;transition:transform .15s}
+.publicos[open]>summary::before{transform:rotate(90deg)}
+.publicos .sub-bloco{margin-bottom:10px;max-width:62ch}
+.publicos .chip{border-style:solid;opacity:.85}
+code{font:400 .92em var(--mono);color:#ddd3e8}
+.chip.fora{display:inline-flex;align-items:center;cursor:default;border:1px solid var(--linha);border-radius:999px;color:var(--dim)}
 .rx-fora{margin-top:8px;font:400 12px/1.6 var(--mono);color:var(--dim);overflow-wrap:anywhere}
 
 /* chips de arquivo */
@@ -230,8 +242,9 @@ summary::-webkit-details-marker{display:none}
 
 /* ---------- computador: o desenho parado à esquerda, as categorias à direita ---------- */
 @media (min-width:1000px){
-  .topo{grid-template-columns:auto minmax(0,560px) 1fr;grid-template-areas:"marca form dir" ". ex ." ". status ." ". barra .";column-gap:32px;padding-top:20px}
-  .form-repo{margin-top:0}
+  .topo{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"marca form dir" ". ex ." ". status ." ". barra .";column-gap:clamp(16px,2.5vw,32px);padding-top:20px}
+  .form-repo{margin-top:0;max-width:560px}
+  .exemplos,.status,.barra{max-width:560px}
   .marca{font-size:24px}
   .cor{width:34px}
   .ajustes>summary{padding:0 14px}

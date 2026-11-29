@@ -1,0 +1,2 @@
+def criar():
+    return object()

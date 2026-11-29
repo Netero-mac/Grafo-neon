@@ -89,13 +89,14 @@ def principal(argv=None) -> int:
     p.add_argument("pasta", nargs="?", default=".", help="pasta do projeto (padrão: a atual)")
     p.add_argument("--arquivo", help="mostra só o que ler antes deste arquivo (caminho relativo à pasta)")
     p.add_argument("--sem-testes", action="store_true", help="ignora pastas e arquivos de teste")
+    p.add_argument("--sem-exemplos", action="store_true", help="ignora exemplos e documentação (examples/, docs/, demo/…)")
     p.add_argument("--markdown", metavar="ARQUIVO", help="salva o roteiro como lista de tarefas em Markdown")
     p.add_argument("--json", metavar="ARQUIVO", help="salva o roteiro em JSON")
     a = p.parse_args(argv)
     pasta = Path(a.pasta).resolve()
     if not pasta.is_dir():
         raise SystemExit(f"Pasta não encontrada: {pasta}")
-    r = calcular(analisar_pasta(pasta, a.sem_testes), a.arquivo)
+    r = calcular(analisar_pasta(pasta, a.sem_testes, sem_exemplos=a.sem_exemplos), a.arquivo)
     print(texto(r, a.arquivo))
     if a.markdown:
         Path(a.markdown).write_text(markdown(r, pasta.name, a.arquivo), encoding="utf-8")

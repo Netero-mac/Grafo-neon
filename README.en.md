@@ -28,7 +28,7 @@ Paste any of these formats and press **Desenhar** (Draw):
 
 After drawing, the page address becomes a shareable link, for example `…/Grafo-neon/?repo=pallets/flask`.
 
-Tests are left out by default. Uncheck **Ignorar testes** (Ignore tests) to include them.
+Tests, examples and documentation (`examples/`, `docs/`, `demo/`, `samples/`) are left out by default, so the drawing shows the project itself. In **Ajustes** (settings), uncheck **Ignorar testes** (ignore tests) or **Ignorar exemplos e documentação** (ignore examples and docs) to include them. If the repository only has examples, they are included anyway.
 
 **Compare versions:** with a pull request or comparison link, the site reads both versions and draws the new one with what changed:
 
@@ -80,7 +80,10 @@ pip install git+https://github.com/Netero-mac/Grafo-neon   # installs straight f
 grafo-neon path/to/project
 grafo-neon path/to/project -o my_graph.html --titulo "My App"
 grafo-neon path/to/project --sem-testes --max-nos 300 --json
+grafo-neon path/to/project --sem-exemplos                 # without examples/, docs/, demo/ and samples/
 ```
+
+In the terminal, tests and examples are included by default; `--sem-testes` and `--sem-exemplos` leave each out. The same options work for `comparar`, `verificar` and `roteiro`.
 
 Once the package is on PyPI, installing becomes `pip install grafo-neon`. Without installing anything, you can run `python3 -m grafo_neon path/to/project` from this repository's folder.
 
@@ -121,6 +124,7 @@ jobs:
 | `pasta` | `.` | project folder inside the repository |
 | `base` | PR base | version to compare with (commit, branch or tag) |
 | `ignorar-testes` | `true` | leaves tests out |
+| `ignorar-exemplos` | `true` | leaves examples and documentation out |
 | `falhar-com-ciclo-novo` | `false` | fails the job when the change creates a cycle |
 | `falhar-com-regra` | `false` | fails the job when the change breaks a `grafo-neon.json` rule |
 | `comentar` | `true` | comments on the PR; without permission (fork PRs), the report goes only to the job summary |
@@ -211,6 +215,8 @@ Only links **between files of the project itself** are included. External librar
 
 When a group of files imports each other in a circle (A imports B, which imports C, which imports A), that group's strands turn **red**. In the **Alertas** (alerts) category, the list shows each group with an example cycle, and the **Destacar ciclos** (Highlight cycles) button dims the rest of the drawing.
 
+One case is shown apart: the **Python package idiom**, common in Flask apps, where `__init__.py` creates the app and imports its modules at the end on purpose, and the modules import the package back (`js_example → js_example.views → js_example`). It is still drawn in red, because it is a real cycle, but it comes with an explanation and doesn't count toward the alert number. It counts as the package idiom when there is a single `__init__.py` in the group, the other files are inside its package and, without the `__init__.py`, no cycle is left.
+
 Only imports that run at load time count. Left out are:
 
 - in Python, imports inside functions and inside `if TYPE_CHECKING:`;
@@ -243,6 +249,12 @@ Not on the list:
 - **entry points by content:** `if __name__ == "__main__"`, Go `package main`, `fun main`, `void main`, Android Activities and Services, `@SpringBootApplication`, `@RestController`, `@Service`, ASP.NET controllers;
 - **files named in quotes** in another file, like pytest plugins (`"doctest"`) or a module loaded with `"app.plugins.extra"`. Text inside comments doesn't count;
 - `.c`/`.cpp` files, which are compiled directly (only `.h` headers can show up).
+
+**Libraries:** in a project that is a library, a module nobody imports internally may still be used by whoever installs the package (like `from flask.views import MethodView`). Those modules are listed apart, as **módulos públicos sem uso interno** (public modules with no internal use), and don't count as alerts. A project counts as a library when:
+
+- in Python, it has `pyproject.toml`, `setup.py` or `setup.cfg`; files and folders starting with `_` are still treated as private;
+- in Dart, it is a package without `lib/main.dart`: what's in `lib/` is public and `lib/src/` is private;
+- in C/C++, for headers inside `include/`.
 
 It's "possible" because a framework can still load a file through reflection or configuration. Check before deleting. Tap a file in the list to see it in the drawing; its card says when it's in this situation.
 

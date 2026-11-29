@@ -31,12 +31,31 @@ for (const nome of Object.keys(ESPERADO).filter(k => !k.startsWith('_'))) {
     const D = analisar(nome);
     assert.deepEqual(D.semUso, ESPERADO[nome].semUso);
     assert.equal(D.nSemUso, ESPERADO[nome].semUso.length);
+    assert.deepEqual(D.semUsoPublico, ESPERADO[nome].semUsoPublico || []);
   });
   test(`nomes curtos únicos em ${nome}`, () => {
     const nomes = analisar(nome).nos.map(n => n.n);
     assert.equal(new Set(nomes).size, nomes.length);
   });
 }
+
+test('biblioteca sem exemplos: módulo público separado do código morto', () => {
+  const { arquivos, existe } = lerPasta(path.join(FIXTURES, 'pybib'), false, true);
+  const D = G.analisar(arquivos, { titulo: 'pybib', raiz: '', existe });
+  const esp = ESPERADO.pybib.semExemplos;
+  assert.deepEqual([D.semUso, D.semUsoPublico, D.nos.length], [esp.semUso, esp.semUsoPublico, esp.nos]);
+  assert.ok(D.nos.every(n => !n.c.startsWith('examples/')));
+  assert.equal(G.linguagem('docs/conf.py', false, true), null);
+  assert.equal(G.linguagem('src/docs_util.py', false, true), 'python');
+});
+
+test('ciclo de pacote (o __init__ importa as rotas no fim)', () => {
+  const D = analisar('pybib'), c = D.nos.map(n => n.c);
+  const [gr] = G.ciclos(D.nos.length, D.arestas).grupos;
+  assert.ok(G.cicloDePacote(c, gr.nos, D.arestas));
+  const P = analisar('python'), cp = P.nos.map(n => n.c);
+  assert.ok(G.ciclos(P.nos.length, P.arestas).grupos.every(g => !G.cicloDePacote(cp, g.nos, P.arestas)));
+});
 
 test('pontos de entrada (mesmos casos do script)', () => {
   for (const [caminho, ling, conteudo, esperado] of ESPERADO._entradas)

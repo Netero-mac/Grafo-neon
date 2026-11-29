@@ -181,6 +181,10 @@ G.montar = function (D) {
   for (let e = 0; e < E; e++) { const [a, b, leve] = A[e]; if (!leve && cic.comp[a] === cic.comp[b] && tamComp[cic.comp[a]] > 1) cicloE[e] = 1; }
   const grupoDe = new Map();
   cic.grupos.forEach(gr => { for (const i of gr.nos) grupoDe.set(i, gr); });
+  // ciclo "de pacote" (o __init__.py importa os módulos do pacote e eles importam o pacote): idioma conhecido do Python
+  const caminhosNos = D.nos.map(n => n.c);
+  for (const gr of cic.grupos) gr.pacote = !!(G.cicloDePacote && G.cicloDePacote(caminhosNos, gr.nos, A));
+  const TXT_PACOTE = ' o idioma de pacote do Python, comum em apps Flask: o <code>__init__.py</code> cria o app e importa os módulos no fim, de propósito, e os módulos importam o pacote de volta. É intencional e não conta como alerta, mas deixa os arquivos presos um ao outro.';
   let modo = '';   // '' | 'ciclos' | 'regras' | 'mudancas': o que fica aceso enquanto o resto apaga
   const indice = new Map(D.nos.map((n, i) => [n.c, i]));
   const mortos = new Set((D.semUso || []).map(c => indice.get(c)).filter(i => i !== undefined));
@@ -193,14 +197,20 @@ G.montar = function (D) {
   const nomeBtn = i => '<button type="button" class="chip mini" data-i="' + i + '">' + esc(D.nos[i].n) + '</button>';
   const secC = $('ciclos');
   if (secC) {
-    const tot = cic.grupos.reduce((s, gr) => s + gr.nos.length, 0);
+    const tot = cic.grupos.reduce((s, gr) => s + gr.nos.length, 0), nPac = cic.grupos.filter(gr => gr.pacote).length;
+    const nReal = cic.grupos.length - nPac;
     $('ciclosResumo').innerHTML = cic.grupos.length
-      ? cic.grupos.length + (cic.grupos.length > 1 ? ' grupos de arquivos se importam' : ' grupo de arquivos se importa') + ' em círculo (' + tot + ' arquivos, fios <span class="nome-cor-ciclo">' + P.cicloNome + '</span>). Em Python e JS isso pode quebrar a importação conforme a ordem; em qualquer linguagem, indica acoplamento forte.'
+      ? cic.grupos.length + (cic.grupos.length > 1 ? ' grupos de arquivos se importam' : ' grupo de arquivos se importa') + ' em círculo (' + tot + ' arquivos, fios <span class="nome-cor-ciclo">' + P.cicloNome + '</span>).' +
+        (nReal ? ' Em Python e JS isso pode quebrar a importação conforme a ordem; em qualquer linguagem, indica acoplamento forte.' : '') +
+        (nPac ? '<span class="nota-pacote"> ' + (nPac === cic.grupos.length ? (nPac > 1 ? 'Todos seguem' : 'Ele segue') : nPac + (nPac > 1 ? ' deles seguem' : ' deles segue')) +
+          TXT_PACOTE + '</span>' : '')
       : 'Nenhum import circular: nenhum grupo de arquivos se importa em círculo no carregamento.';
+    secC.dataset.pacote = nPac;
     $('ciclosLista').innerHTML = cic.grupos.slice(0, 6).map(gr =>
-      '<li><b>' + gr.nos.length + ' arquivos:</b> ' + gr.caminho.map(nomeBtn).join(' <span class="seta">→</span> ') + '</li>').join('') +
+      '<li' + (gr.pacote ? ' class="de-pacote"' : '') + '><b>' + gr.nos.length + ' arquivos' + (gr.pacote ? ', idioma de pacote' : '') + ':</b> ' +
+      gr.caminho.map(nomeBtn).join(' <span class="seta">→</span> ') + '</li>').join('') +
       (cic.grupos.length > 6 ? '<li class="vazio">e mais ' + (cic.grupos.length - 6) + ' grupos</li>' : '');
-    secC.dataset.n = cic.grupos.length;
+    secC.dataset.n = nReal;
     const bc = $('btnCiclos');
     bc.hidden = !cic.grupos.length; bc.setAttribute('aria-pressed', 'false'); bc.textContent = 'Destacar ciclos';
   }
@@ -280,10 +290,25 @@ G.montar = function (D) {
       txt += ' Dos ' + D.lidos + ' arquivos de código lidos, ' + N + ' estão no desenho' + (cortados > 0 ? ' (' + cortados + ' ficaram de fora pelo limite de tamanho)' : '') + '.';
     }
     $('rxResumo').textContent = txt;
-    const dm = $('rxMortos'), nm = D.nSemUso || 0;
+    const dm = $('rxMortos'), nm = D.nSemUso || 0, np = D.nSemUsoPublico || 0;
     if (dm) {
-      dm.hidden = !nm;
+      dm.hidden = !nm && !np;
       dm.dataset.n = nm;
+      const dp = $('rxPublicos');
+      if (dp) {
+        dp.hidden = !np;
+        if (np) {
+          dp.querySelector('summary').textContent = np + (np > 1 ? ' módulos públicos sem uso interno' : ' módulo público sem uso interno');
+          $('rxPublicosLista').innerHTML = (D.semUsoPublico || []).map(c => indice.has(c)
+            ? nomeBtn(indice.get(c)).replace('class="chip mini"', 'class="chip mini" title="' + esc(c) + '"')
+            : '<span class="chip mini fora">' + esc(c) + '</span>').join('');
+        }
+      }
+      if ($('rxMortosExpl')) $('rxMortosExpl').hidden = !nm;
+      if (!nm) {
+        if ($('rxMortosResumo')) $('rxMortosResumo').textContent = 'Nenhum arquivo parece código morto.';
+        $('rxMortosLista').innerHTML = ''; $('rxMortosFora').hidden = true;
+      }
       if (nm) {
         const lista = D.semUso || [], dentro = [], fora = [];
         for (const c of lista) (indice.has(c) ? dentro : fora).push(c);
@@ -918,7 +943,8 @@ G.montar = function (D) {
     if (fc) {
       const gr = grupoDe.get(i);
       fc.hidden = !gr;
-      if (gr) fc.innerHTML = 'Está num ciclo de ' + gr.nos.length + ' arquivos: ' + gr.caminho.map(nomeBtn).join(' <span class="seta">→</span> ');
+      if (gr) fc.innerHTML = 'Está num ciclo de ' + gr.nos.length + ' arquivos' + (gr.pacote ? ' (idioma de pacote do Python, intencional)' : '') + ': ' +
+        gr.caminho.map(nomeBtn).join(' <span class="seta">→</span> ');
     }
     const chips = ids => ids.slice().sort((a, b) => grau(b) - grau(a))
       .map(k => '<button type="button" class="chip" data-i="' + k + '">' + esc(D.nos[k].n) + '</button>').join('')
@@ -1187,7 +1213,19 @@ function iniciar() {
   amb.raf = requestAnimationFrame(passo);
 }
 
+// o menu de ajustes fecha ao tocar fora dele ou com Esc, como qualquer menu
+function menusQueFecham() {
+  document.addEventListener('click', ev => {
+    for (const d of document.querySelectorAll('details.ajustes[open]')) if (!d.contains(ev.target)) d.open = false;
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape') return;
+    for (const d of document.querySelectorAll('details.ajustes[open]')) { d.open = false; d.querySelector('summary').focus(); }
+  });
+}
+
 const aoCarregar = () => {
+  menusQueFecham();
   G.categorias();
   G.ambiente(document.documentElement.dataset.paleta || paletaNome);
 };

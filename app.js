@@ -51,6 +51,14 @@ function guardarToken() {
     if (t && lembrar) localStorage.setItem(CHAVE_TOKEN, t); else localStorage.removeItem(CHAVE_TOKEN);
   } catch (e) { /* sem armazenamento: o token vale só enquanto a página estiver aberta */ }
 }
+// Enter no campo do token desenha o repositório do link, sem precisar fechar o menu
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter' || !ev.target || ev.target.id !== 'token') return;
+  ev.preventDefault();
+  const menu = $('ajustes');
+  if (menu) menu.open = false;
+  if ($('link').value.trim()) $('formRepo').requestSubmit();
+});
 function carregarToken() {
   let t = '', lembrado = false;
   try { lembrado = !!localStorage.getItem(CHAVE_TOKEN); t = sessionStorage.getItem(CHAVE_TOKEN) || localStorage.getItem(CHAVE_TOKEN) || ''; } catch (e) { /* sem armazenamento */ }
@@ -158,15 +166,22 @@ async function baixar(ref, ramo, lista, aoAvancar) {
 const LINGS = 'Python, PHP, Kotlin, Java, JS/TS, Dart, Go, C/C++, C# ou Rust';
 
 /** Lê uma versão do repositório: escolhe os arquivos de código, baixa (ou reaproveita) e liga os imports.
-    opcoes: { semTestes, maxNos, reusar: Map sha → texto, podeVazio, progresso(k, n) } */
+    opcoes: { semTestes, semExemplos, maxNos, reusar: Map sha → texto, podeVazio, progresso(k, n) } */
 async function lerVersao(ref, ramo, lista, opcoes) {
   const raiz = ref.pasta, todos = new Set(lista.arquivos.map(a => a.caminho));
-  let codigo = lista.arquivos.filter(a => (!raiz || a.caminho.startsWith(raiz + '/')) && a.tamanho <= TAMANHO_MAX &&
-    G.linguagem(raiz ? a.caminho.slice(raiz.length + 1) : a.caminho, opcoes.semTestes));
+  const escolher = semExemplos => lista.arquivos.filter(a => (!raiz || a.caminho.startsWith(raiz + '/')) && a.tamanho <= TAMANHO_MAX &&
+    G.linguagem(raiz ? a.caminho.slice(raiz.length + 1) : a.caminho, opcoes.semTestes, semExemplos));
+  let codigo = escolher(opcoes.semExemplos), foraExemplos = 0;
+  if (opcoes.semExemplos) {
+    const tudo = escolher(false);
+    if (!codigo.length) codigo = tudo;   // o repositório é só de exemplos: lê tudo
+    else foraExemplos = tudo.length - codigo.length;
+  }
   if (!codigo.length && !opcoes.podeVazio) {
     throw new Aviso('Não achei arquivos de ' + LINGS + ' ' + (raiz ? 'em "' + raiz + '".' : 'nesse repositório.'));
   }
   const avisos = [];
+  if (foraExemplos) avisos.push(foraExemplos + (foraExemplos > 1 ? ' arquivos de exemplos e documentação ficaram de fora' : ' arquivo de exemplos e documentação ficou de fora') + ' (dá para incluir em Ajustes)');
   if (lista.truncado) avisos.push('o GitHub cortou a lista de arquivos por ser grande demais');
   if (codigo.length > LIMITE_ARQUIVOS) {
     avisos.push('li ' + LIMITE_ARQUIVOS + ' de ' + codigo.length + ' arquivos; aponte para uma pasta, como …/tree/main/src');
@@ -204,6 +219,7 @@ async function lerVersao(ref, ramo, lista, opcoes) {
 function guardarEndereco(params, link) {
   const q = new URLSearchParams(params);
   if (!$('semTestes').checked) q.set('testes', '1');
+  if ($('semExemplos') && !$('semExemplos').checked) q.set('exemplos', '1');
   const cor = new URLSearchParams(location.search).get('cor');
   if (cor) q.set('cor', cor);
   try { history.replaceState(null, '', '?' + q.toString().replace(/%2F/gi, '/')); } catch (e) { /* página aberta como arquivo */ }
@@ -230,7 +246,7 @@ function desenhar(ref) {
     const lista = await listar(ref);
     const raiz = ref.pasta;
     const v = await lerVersao(ref, lista.ramo, lista, {
-      semTestes: $('semTestes').checked, maxNos: 600,
+      semTestes: $('semTestes').checked, semExemplos: $('semExemplos').checked, maxNos: 600,
       progresso: (k, n) => { barra(k / n); status('Baixando arquivos… ' + k + ' de ' + n); },
     });
     const D = v.D;
@@ -296,13 +312,13 @@ async function desenharComparacao(ref) {
       if (e instanceof Limite) throw new Aviso('Comparar versões usa a API do GitHub e o limite de 60 consultas por hora acabou. Tente daqui a pouco ou use um token.');
       throw e;
     }
-    const semTestes = $('semTestes').checked;
+    const semTestes = $('semTestes').checked, semExemplos = $('semExemplos').checked;
     const novo = await lerVersao(repoAlvo, alvo, listaAlvo, {
-      semTestes, maxNos: 1e9,
+      semTestes, semExemplos, maxNos: 1e9,
       progresso: (k, n) => { barra(0.6 * k / n); status('Baixando ' + rotAlvo + '… ' + k + ' de ' + n); },
     });
     const velho = await lerVersao(ref, base, listaBase, {
-      semTestes, maxNos: 1e9, reusar: novo.porSha, podeVazio: true,
+      semTestes, semExemplos, maxNos: 1e9, reusar: novo.porSha, podeVazio: true,
       progresso: (k, n) => { barra(0.6 + 0.4 * k / n); status('Baixando o que mudou em ' + rotBase + '… ' + k + ' de ' + n); },
     });
     status('Comparando os imports…');
@@ -315,7 +331,7 @@ async function desenharComparacao(ref) {
     if (atual) atual.destruir();
     atual = G.montar(D);
     barra(null);
-    const dif = D.dif, avisos = novo.avisos.concat(velho.avisos);
+    const dif = D.dif, avisos = novo.avisos.concat(velho.avisos.filter(x => !x.includes('exemplos')));
     status('Pronto: ' + dif.nNovas + (dif.nNovas === 1 ? ' import novo' : ' imports novos') + ' e ' + dif.nRemovidas +
       (dif.nRemovidas === 1 ? ' removido' : ' removidos') + ' entre ' + rotBase + ' e ' + rotAlvo + '.' +
       (avisos.length ? ' Obs.: ' + avisos.join('; ') + '.' : ''), 'ok');
@@ -369,6 +385,7 @@ if (ref) {
   if (/^\d+$/.test(q.get('pr') || '')) ref.pr = +q.get('pr');
   if (q.get('pasta')) ref.pasta = q.get('pasta').replace(/^\/+|\/+$/g, '');
   if (q.get('testes') === '1') $('semTestes').checked = false;
+  if (q.get('exemplos') === '1' && $('semExemplos')) $('semExemplos').checked = false;
   $('link').value = 'github.com/' + ref.dono + '/' + ref.repo + (ref.pr ? '/pull/' + ref.pr : ref.base ? '/compare/' + ref.base + '...' + ref.ramo : '');
   desenhar(ref);
 } else exemplo();
