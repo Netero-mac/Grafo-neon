@@ -42,9 +42,15 @@ Como no GitHub, a comparação parte do ancestral comum dos dois ramos: o que mu
 
 **Repositório privado:** abra **Repositório privado? Use um token** e cole um token *fine-grained* só de leitura. Para criar, em [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens/new) escolha os repositórios e dê **Contents: Read-only**. O token fica só no seu navegador (na sessão, ou guardado se você marcar **Lembrar**) e vai apenas para `api.github.com`. Com ele, o limite também sobe para 5.000 consultas por hora.
 
+### Como a página é organizada
+
+No computador, o desenho fica no centro da tela e os controles ficam nos cantos: o link em cima à esquerda, a paleta em cima à direita, o nome do projeto embaixo à esquerda, e a busca e a imagem embaixo à direita. A ficha do arquivo escolhido aparece à direita do desenho. No celular, tudo fica numa coluna só.
+
+Abaixo do desenho ficam as leituras do projeto (**O que mudou**, **Ciclos**, **Regras**, **Raio-X** e **Roteiro**), lado a lado: deslize para os lados, arraste com o mouse ou toque nas abas. Cada aba mostra a contagem daquela leitura, e o título acende quando a leitura aparece na tela.
+
 ### Cores e imagens
 
-Abaixo do desenho dá para escolher a paleta (**Neon**, **Ouro**, **Gelo** ou **Brasa**) e baixar um PNG:
+Dá para escolher a paleta (**Neon**, **Ouro**, **Gelo** ou **Brasa**) e baixar um PNG:
 
 | Formato | Tamanho |
 |---|---|

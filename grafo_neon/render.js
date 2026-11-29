@@ -72,8 +72,10 @@ G.montar = function (D) {
   $('ficha').hidden = true; $('limpar').hidden = true; $('busca').value = '';
   $('titulo').textContent = D.titulo;
   document.title = D.titulo + ' · Grafo neon';
-  $('meta').textContent = nReais + ' arquivos · ' + E + ' dependências' +
-    Object.entries(D.ling || {}).map(([k, v]) => ' · ' + k + ' ' + v).join('') + (DF ? ' · comparando com ' + DF.base : '');
+  const lings = Object.entries(D.ling || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' (' + v + ')');
+  $('meta').textContent = nReais + (nReais === 1 ? ' arquivo ligado' : ' arquivos ligados') + ' por ' + E + (E === 1 ? ' import' : ' imports') +
+    (lings.length ? ', em ' + (lings.length > 1 ? lings.slice(0, -1).join(', ') + ' e ' + lings[lings.length - 1] : lings[0]) : '') +
+    (DF ? '. Comparando com ' + DF.base : '') + '.';
   const origem = $('origem');
   if (origem) { origem.hidden = !D.url; if (D.url) origem.href = D.url; }
 
@@ -179,6 +181,12 @@ G.montar = function (D) {
   let modo = '';   // '' | 'ciclos' | 'regras' | 'mudancas': o que fica aceso enquanto o resto apaga
   const indice = new Map(D.nos.map((n, i) => [n.c, i]));
   const mortos = new Set((D.semUso || []).map(c => indice.get(c)).filter(i => i !== undefined));
+  // no computador o palco inteiro cabe na tela: volta para o topo dele; no celular, para o desenho
+  const irAoDesenho = () => {
+    const palco = document.getElementById('palco');
+    const alvo = palco && window.matchMedia && matchMedia('(min-width:1100px) and (min-height:620px)').matches ? palco : fig;
+    alvo.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' });
+  };
   const nomeBtn = i => '<button type="button" class="chip mini" data-i="' + i + '">' + esc(D.nos[i].n) + '</button>';
   const secC = $('ciclos');
   if (secC) {
@@ -189,6 +197,7 @@ G.montar = function (D) {
     $('ciclosLista').innerHTML = cic.grupos.slice(0, 6).map(gr =>
       '<li><b>' + gr.nos.length + ' arquivos:</b> ' + gr.caminho.map(nomeBtn).join(' <span class="seta">→</span> ') + '</li>').join('') +
       (cic.grupos.length > 6 ? '<li class="vazio">e mais ' + (cic.grupos.length - 6) + ' grupos</li>' : '');
+    secC.dataset.n = cic.grupos.length;
     const bc = $('btnCiclos');
     bc.hidden = !cic.grupos.length; bc.setAttribute('aria-pressed', 'false'); bc.textContent = 'Destacar ciclos';
   }
@@ -204,6 +213,7 @@ G.montar = function (D) {
     if ($('legRegras')) $('legRegras').hidden = !(rg && rg.violacoes.length);
     if (rg) {
       const nv = rg.violacoes.length;
+      secG.dataset.n = nv;
       $('regrasResumo').textContent = nv
         ? nv + (nv > 1 ? ' imports quebram' : ' import quebra') + ' as regras do grafo-neon.json (fios tracejados).'
         : 'Nenhum import quebra as regras do grafo-neon.json.';
@@ -230,6 +240,7 @@ G.montar = function (D) {
       const nn = DF.nNovas != null ? DF.nNovas : novasE.length, nr = DF.nRemovidas != null ? DF.nRemovidas : ER;
       const an = (DF.nosNovos || []).length, aa = (DF.nosRemovidos || []).length;
       const emCiclo = novasE.filter(e => cicloE[e]).length;
+      secM.dataset.n = nn + nr;
       const pl = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
       $('mudancasResumo').innerHTML = 'Comparando <b>' + esc(DF.alvo || 'a versão nova') + '</b> com <b>' + esc(DF.base || 'a base') + '</b>: ' +
         (nn || nr ? pl(nn, 'import novo', 'imports novos') + ' (fios verdes) e ' + pl(nr, 'removido', 'removidos') + ' (fios pontilhados)'
@@ -315,6 +326,7 @@ G.montar = function (D) {
     bm.hidden = rot.length <= 12;
     bm.textContent = rotTodos ? 'Mostrar menos' : 'Mostrar todos (' + rot.length + ')';
     secRot.hidden = !rot.length;
+    secRot.dataset.n = rot.length;
   };
   desenharRoteiro();
   const roteiroMarkdown = () => {
@@ -950,7 +962,7 @@ G.montar = function (D) {
   }));
   if (secRot) on(secRot, 'click', async ev => {
     const b = ev.target.closest('.chip');
-    if (b) { selecionar(+b.dataset.i); fig.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' }); return; }
+    if (b) { selecionar(+b.dataset.i); irAoDesenho(); return; }
     if (ev.target.closest('#roteiroMais')) { rotTodos = !rotTodos; desenharRoteiro(); return; }
     if (ev.target.closest('#roteiroCopiar')) {
       const ok = await copiar(roteiroMarkdown());
@@ -959,7 +971,7 @@ G.montar = function (D) {
   });
   if (secR) on(secR, 'click', ev => {
     const b = ev.target.closest('.chip');
-    if (b) { selecionar(+b.dataset.i); fig.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' }); }
+    if (b) { selecionar(+b.dataset.i); irAoDesenho(); }
   });
   function definirModo(m) {
     modo = m;
@@ -972,10 +984,10 @@ G.montar = function (D) {
     if (!sec) continue;
     on(sec, 'click', ev => {
       const b = ev.target.closest('.chip');
-      if (b) { selecionar(+b.dataset.i); fig.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' }); return; }
+      if (b) { selecionar(+b.dataset.i); irAoDesenho(); return; }
       if (ev.target.closest(botao)) {
         definirModo(modo === nome ? '' : nome);
-        if (modo) { selecionar(-1); fig.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' }); } else { desenhar(); mostrar(false); }
+        if (modo) { selecionar(-1); irAoDesenho(); } else { desenhar(); mostrar(false); }
       }
     });
   }
@@ -985,7 +997,7 @@ G.montar = function (D) {
     if (!v) return;
     let i = D.nos.findIndex(n => n.n.toLowerCase() === v);
     if (i < 0) i = D.nos.findIndex(n => n.n.toLowerCase().includes(v) || n.c.toLowerCase().includes(v));
-    if (i >= 0) { selecionar(i); fig.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'start' }); }
+    if (i >= 0) { selecionar(i); irAoDesenho(); }
   };
   on($('formBusca'), 'submit', ev => { ev.preventDefault(); buscar(); });
   on($('busca'), 'change', buscar);
@@ -1004,4 +1016,98 @@ G.montar = function (D) {
 
   return { destruir };
 };
+
+/* ---------- vitrine: as leituras lado a lado ----------
+   Abas com a contagem de cada peça, a peça na tela acende o seu tubo, a altura acompanha as peças
+   visíveis e dá para arrastar com o mouse. Funciona com qualquer página que tenha #trilho e #abas. */
+G.vitrine = function () {
+  const trilho = document.getElementById('trilho'), abas = document.getElementById('abas');
+  if (!trilho || !abas || trilho.dataset.pronto) return;
+  trilho.dataset.pronto = '1';
+  const pecas = [...trilho.children].filter(p => p.classList.contains('peca'));
+  const reduz = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const folga = () => parseFloat(getComputedStyle(trilho).paddingLeft) || 0;
+  let escolhida = null;   // a peça da aba tocada fica marcada mesmo quando o trilho não consegue trazê-la para o começo
+  const botoes = pecas.map(p => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'aba'; b.dataset.peca = p.id;
+    b.addEventListener('click', () => { escolhida = p; irPara(p); medir(); });
+    abas.appendChild(b);
+    return b;
+  });
+  function irPara(p, suave = !reduz) {
+    trilho.scrollTo({ left: p.offsetLeft - folga(), behavior: suave ? 'smooth' : 'auto' });
+  }
+  function atualizarAbas() {
+    pecas.forEach((p, k) => {
+      const b = botoes[k];
+      b.hidden = p.hidden;
+      b.innerHTML = esc(p.dataset.aba || p.id) + (p.dataset.n !== undefined && p.dataset.n !== '' ? '<span class="n">' + esc(p.dataset.n) + '</span>' : '');
+    });
+    abas.hidden = pecas.every(p => p.hidden);
+    medir();
+  }
+  // a aba marcada é a da peça mais perto do começo do trilho; a altura é a da maior peça visível
+  let pedido = 0;
+  function medir() {
+    cancelAnimationFrame(pedido);
+    pedido = requestAnimationFrame(() => {
+      const x = trilho.scrollLeft + folga(), w = trilho.clientWidth;
+      let atual = null, perto = Infinity, alto = 0;
+      if (escolhida && !escolhida.hidden) { atual = escolhida; perto = -1; }
+      for (const p of pecas) {
+        if (p.hidden) continue;
+        const d = Math.abs(p.offsetLeft - x);
+        if (d < perto) { perto = d; atual = p; }
+        const visto = Math.min(p.offsetLeft + p.offsetWidth, trilho.scrollLeft + w) - Math.max(p.offsetLeft, trilho.scrollLeft);
+        if (visto >= p.offsetWidth * 0.5) alto = Math.max(alto, p.offsetHeight);
+      }
+      pecas.forEach((p, k) => botoes[k].setAttribute('aria-current', String(p === atual)));
+      const cs = getComputedStyle(trilho);
+      if (alto) trilho.style.height = Math.ceil(alto + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)) + 'px';
+    });
+  }
+  trilho.addEventListener('scroll', medir, { passive: true });
+  window.addEventListener('resize', medir);
+  const mo = new MutationObserver(atualizarAbas);
+  for (const p of pecas) mo.observe(p, { attributes: true, attributeFilter: ['hidden', 'data-n'] });
+  if (window.ResizeObserver) { const ro = new ResizeObserver(medir); pecas.forEach(p => ro.observe(p)); }
+  // a peça acende quando aparece inteira na largura (e um pedaço na altura)
+  if (window.IntersectionObserver) {
+    const limites = Array.from({ length: 21 }, (_, k) => k / 20);
+    const io = new IntersectionObserver(entradas => {
+      for (const e of entradas) {
+        const r = e.intersectionRect, c = e.boundingClientRect;
+        e.target.classList.toggle('acesa', e.isIntersecting && r.width >= c.width * 0.6 && r.height >= Math.min(140, c.height * 0.3));
+      }
+    }, { threshold: limites });
+    pecas.forEach(p => io.observe(p));
+  } else pecas.forEach(p => p.classList.add('acesa'));
+  // arrastar com o mouse, como uma vitrine
+  let arr = null;
+  for (const ev of ['wheel', 'touchstart', 'keydown']) trilho.addEventListener(ev, () => { escolhida = null; }, { passive: true });
+  trilho.addEventListener('pointerdown', e => {
+    escolhida = null;
+    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('button, a, input, summary, label')) return;
+    arr = { x: e.clientX, l: trilho.scrollLeft, moveu: false };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!arr) return;
+    const dx = e.clientX - arr.x;
+    if (!arr.moveu && Math.abs(dx) > 5) { arr.moveu = true; trilho.classList.add('arrastando'); }
+    if (arr.moveu) { trilho.scrollLeft = arr.l - dx; e.preventDefault(); }
+  });
+  window.addEventListener('pointerup', () => {
+    if (!arr) return;
+    const moveu = arr.moveu;
+    arr = null;
+    if (!moveu) return;
+    trilho.classList.remove('arrastando');
+    const x = trilho.scrollLeft + folga();
+    const alvo = pecas.filter(p => !p.hidden).reduce((m, p) => (Math.abs(p.offsetLeft - x) < Math.abs(m.offsetLeft - x) ? p : m));
+    irPara(alvo);
+  });
+  atualizarAbas();
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', G.vitrine); else G.vitrine();
 })();

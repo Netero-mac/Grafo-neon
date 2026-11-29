@@ -937,41 +937,32 @@ MODELO_HTML = r"""<!DOCTYPE html>
 <title>__TITULO__ · Grafo neon</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Tilt+Neon&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Tilt+Neon&display=swap" rel="stylesheet">
 <style>
 /*__CSS__*/
 </style>
 </head>
 <body>
-<main>
+<main class="palco" id="palco">
+  <div class="lado lado-esq">
+    <header class="entrada">
+      <p class="marca"><svg class="raio" viewBox="0 0 16 24" aria-hidden="true"><path d="M10 0 1 13.5h6L5 24l10-14.5H9L12 0z"/></svg>Grafo <span>neon</span></p>
+    </header>
+    <p class="leg">Cada fio é um import entre dois arquivos: quem importa fica acima, o que é importado fica abaixo. O raio branco é a maior cadeia de dependências. Fios <span class="nome-cor-ciclo">vermelhos</span> são imports circulares.<span id="legRegras" hidden> Fios tracejados quebram as regras de arquitetura.</span><span id="legDif" hidden> Na comparação, fios <span class="nome-novo">verdes</span> são imports novos e fios pontilhados cinza, imports removidos.</span></p>
+    <section class="obra" aria-labelledby="titulo">
+      <h1 class="titulo" id="titulo"></h1>
+      <p class="meta"><span id="meta"></span> <a id="origem" href="#" target="_blank" rel="noopener" hidden>Abrir no GitHub ↗</a></p>
+    </section>
+  </div>
+
   <div class="fig" id="fig"><canvas id="cv" role="img" aria-label="Grafo de dependências do projeto"></canvas></div>
-  <div class="fio-neon" aria-hidden="true"></div>
-  <section class="painel">
-    <h1 class="titulo" id="titulo"></h1>
-    <p class="meta"><span id="meta"></span> <a id="origem" href="#" target="_blank" rel="noopener" hidden>ver no GitHub ↗</a></p>
-    <form id="formBusca" autocomplete="off">
-      <input id="busca" list="lista" placeholder="Buscar arquivo…" aria-label="Buscar arquivo no grafo">
-      <datalist id="lista"></datalist>
-      <button type="button" id="semente">Nova semente</button>
-      <button type="button" id="limpar" hidden>Limpar seleção</button>
-    </form>
-    <div class="acoes" id="acoes">
-      <div class="cores" role="group" aria-label="Cor do desenho">
-        <button type="button" class="cor" data-cor="neon" aria-pressed="true"><i></i>Neon</button>
-        <button type="button" class="cor" data-cor="ouro" aria-pressed="false"><i></i>Ouro</button>
-        <button type="button" class="cor" data-cor="gelo" aria-pressed="false"><i></i>Gelo</button>
-        <button type="button" class="cor" data-cor="brasa" aria-pressed="false"><i></i>Brasa</button>
-      </div>
-      <details class="baixar">
-        <summary>Baixar imagem</summary>
-        <div class="menu">
-          <button type="button" data-exp="tela">Como está na tela</button>
-          <button type="button" data-exp="parede">Papel de parede · 1080×2340</button>
-          <button type="button" data-exp="post">Post · 1080×1350</button>
-          <button type="button" data-exp="social">Prévia do GitHub · 1280×640</button>
-        </div>
-      </details>
-      <p class="aviso-img" id="avisoImagem" role="status" aria-live="polite"></p>
+
+  <div class="lado lado-dir">
+    <div class="cores" role="group" aria-label="Cor do desenho">
+      <button type="button" class="cor" data-cor="neon" aria-pressed="true" aria-label="Neon"><i></i><span>Neon</span></button>
+      <button type="button" class="cor" data-cor="ouro" aria-pressed="false" aria-label="Ouro"><i></i><span>Ouro</span></button>
+      <button type="button" class="cor" data-cor="gelo" aria-pressed="false" aria-label="Gelo"><i></i><span>Gelo</span></button>
+      <button type="button" class="cor" data-cor="brasa" aria-pressed="false" aria-label="Brasa"><i></i><span>Brasa</span></button>
     </div>
     <div class="ficha" id="ficha" hidden>
       <h3 id="fNome"></h3>
@@ -986,21 +977,47 @@ MODELO_HTML = r"""<!DOCTYPE html>
       <h4 id="fAfetaTit">Se mudar, pode afetar</h4><div class="chips" id="fAfeta"></div>
       <h4 id="fLerTit">Para entender, leia antes</h4><div class="chips" id="fLer"></div>
     </div>
-    <p class="leg">Cada fio é um import entre dois arquivos do projeto: quem importa fica acima, o que é importado fica abaixo. O raio branco é a maior cadeia de dependências. Fios <span class="nome-cor-ciclo">vermelhos</span> são imports circulares.<span id="legRegras" hidden> Fios tracejados quebram as regras de arquitetura.</span><span id="legDif" hidden> Na comparação, fios <span class="nome-novo">verdes</span> são imports novos e fios pontilhados cinza, imports removidos.</span></p>
-    <p class="cadeia" id="cadeia"></p>
-    <section class="mudancas" id="mudancas" aria-labelledby="mudancasTitulo" hidden>
+    <p class="dica">Toque num nome ou perto de um fio para ver a ficha do arquivo: o que ele importa, quem o usa e o que pode quebrar se ele mudar.</p>
+    <div class="ferramentas">
+      <form id="formBusca" class="form-busca" autocomplete="off">
+        <input id="busca" list="lista" placeholder="Buscar arquivo" aria-label="Buscar arquivo no grafo">
+        <datalist id="lista"></datalist>
+        <button type="button" id="limpar" hidden>Limpar seleção</button>
+        <button type="button" id="semente">Nova semente</button>
+      </form>
+      <div class="acoes" id="acoes">
+        <details class="baixar">
+          <summary>Baixar imagem</summary>
+          <div class="menu">
+            <button type="button" data-exp="tela">Como está na tela</button>
+            <button type="button" data-exp="parede">Papel de parede, 1080×2340</button>
+            <button type="button" data-exp="post">Post, 1080×1350</button>
+            <button type="button" data-exp="social">Prévia do GitHub, 1280×640</button>
+          </div>
+        </details>
+        <p class="aviso-img" id="avisoImagem" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- a vitrine: cada leitura do projeto é uma peça; deslize para os lados -->
+<section class="vitrine" id="vitrine" aria-label="Leituras do projeto">
+  <nav class="abas" id="abas" aria-label="Leituras"></nav>
+  <div class="trilho" id="trilho" tabindex="0" aria-label="Leituras do projeto, deslize para os lados">
+    <section class="peca mudancas" id="mudancas" data-aba="O que mudou" aria-labelledby="mudancasTitulo" hidden>
       <h3 id="mudancasTitulo">O que mudou</h3>
       <p id="mudancasResumo"></p>
       <ul id="mudancasLista"></ul>
       <button type="button" id="btnMudancas" aria-pressed="false" hidden>Destacar mudanças</button>
     </section>
-    <section class="ciclos" id="ciclos" aria-labelledby="ciclosTitulo">
+    <section class="peca ciclos" id="ciclos" data-aba="Ciclos" aria-labelledby="ciclosTitulo">
       <h3 id="ciclosTitulo">Imports circulares</h3>
       <p id="ciclosResumo"></p>
       <ol id="ciclosLista"></ol>
       <button type="button" id="btnCiclos" aria-pressed="false" hidden>Destacar ciclos</button>
     </section>
-    <section class="regras-arq" id="regrasArq" aria-labelledby="regrasTitulo" hidden>
+    <section class="peca regras-arq" id="regrasArq" data-aba="Regras" aria-labelledby="regrasTitulo" hidden>
       <h3 id="regrasTitulo">Regras de arquitetura</h3>
       <p id="regrasResumo"></p>
       <p class="regras-camadas" id="regrasCamadas"></p>
@@ -1008,9 +1025,10 @@ MODELO_HTML = r"""<!DOCTYPE html>
       <p class="regras-erros" id="regrasErros" hidden></p>
       <button type="button" id="btnRegras" aria-pressed="false" hidden>Destacar violações</button>
     </section>
-    <section class="raiox" id="raiox" aria-labelledby="raioxTitulo">
+    <section class="peca raiox" id="raiox" data-aba="Raio-X" aria-labelledby="raioxTitulo">
       <h3 id="raioxTitulo">Raio-X</h3>
       <p id="rxResumo"></p>
+      <p class="cadeia" id="cadeia"></p>
       <div class="rx-cols">
         <div><h4>Mais críticos</h4><p class="rx-sub">quantos arquivos dependem dele, direta ou indiretamente</p><div id="rxCriticos"></div></div>
         <div><h4>Mais dependentes</h4><p class="rx-sub">quantos arquivos ele puxa, direta ou indiretamente</p><div id="rxPesados"></div></div>
@@ -1020,7 +1038,7 @@ MODELO_HTML = r"""<!DOCTYPE html>
         <div class="chips" id="rxMortosLista"></div><p class="rx-fora" id="rxMortosFora" hidden></p></details>
       <details class="rx-soltos" id="rxSoltos" hidden><summary></summary><p></p></details>
     </section>
-    <section class="roteiro" id="roteiro" aria-labelledby="roteiroTitulo">
+    <section class="peca roteiro" id="roteiro" data-aba="Roteiro" aria-labelledby="roteiroTitulo">
       <h3 id="roteiroTitulo">Roteiro de leitura</h3>
       <p id="roteiroResumo"></p>
       <div id="roteiroLista"></div>
@@ -1030,9 +1048,11 @@ MODELO_HTML = r"""<!DOCTYPE html>
       </div>
       <p class="aviso-img" id="roteiroAviso" role="status" aria-live="polite"></p>
     </section>
-    <p class="nota">Toque num rótulo ou perto de um fio para acender o que aquele arquivo puxa. Gerado pelo <a href="https://netero-mac.github.io/Grafo-neon/" target="_blank" rel="noopener">Grafo neon</a>.</p>
-  </section>
-</main>
+  </div>
+</section>
+<footer class="rodape">
+  <p>Toque num rótulo ou perto de um fio para acender o que aquele arquivo puxa. Gerado pelo <a href="https://netero-mac.github.io/Grafo-neon/" target="_blank" rel="noopener">Grafo neon</a>.</p>
+</footer>
 <script>
 /*__GRAFO__*/
 </script>

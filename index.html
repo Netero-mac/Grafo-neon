@@ -10,70 +10,58 @@
 <meta name="theme-color" content="#000000">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Tilt+Neon&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Tilt+Neon&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="grafo_neon/estilo.css">
 </head>
 <body>
-<header class="topo">
-  <h1 class="marca"><svg class="raio" viewBox="0 0 16 24" aria-hidden="true"><path d="M10 0 1 13.5h6L5 24l10-14.5H9L12 0z"/></svg>Grafo <span>neon</span></h1>
-  <p class="sub">Cole o link de um repositório do GitHub e veja os imports entre os arquivos virarem um raio. Com o link de um pull request, você vê o que ele muda.</p>
-  <form id="formRepo" autocomplete="off">
-    <input id="link" placeholder="github.com/dono/repo" inputmode="url" autocapitalize="off" spellcheck="false" aria-label="Link do repositório no GitHub">
-    <button type="submit" id="ir" class="forte"><svg class="raio" viewBox="0 0 16 24" aria-hidden="true"><path d="M10 0 1 13.5h6L5 24l10-14.5H9L12 0z"/></svg>Desenhar</button>
-  </form>
-  <div class="opcoes">
-    <label><input type="checkbox" id="semTestes" checked> Ignorar testes</label>
-    <span class="exemplos">Exemplos:
-      <button type="button" class="ex" data-r="pallets/flask">pallets/flask</button>
-      <button type="button" class="ex" data-r="psf/requests">psf/requests</button>
-      <button type="button" class="ex" data-r="Netero-mac/grao">Netero-mac/grao</button>
-    </span>
-  </div>
-  <details class="caixa-token" id="caixaToken">
-    <summary>Repositório privado? Use um token</summary>
-    <div class="token-corpo">
-      <label for="token">Token do GitHub</label>
-      <div class="linha-token">
-        <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
-        <button type="button" id="esquecerToken">Esquecer</button>
+<!-- o palco: o desenho no centro, como uma escultura, e os controles nos cantos -->
+<main class="palco" id="palco">
+  <div class="lado lado-esq">
+    <header class="entrada">
+      <h1 class="marca"><svg class="raio" viewBox="0 0 16 24" aria-hidden="true"><path d="M10 0 1 13.5h6L5 24l10-14.5H9L12 0z"/></svg>Grafo <span>neon</span></h1>
+      <p class="sub">Cole o link de um repositório do GitHub e veja os imports entre os arquivos virarem um raio. Com o link de um pull request, você vê o que ele muda.</p>
+      <form id="formRepo" class="form-repo" autocomplete="off">
+        <input id="link" placeholder="github.com/dono/repo" inputmode="url" autocapitalize="off" spellcheck="false" aria-label="Link do repositório no GitHub">
+        <button type="submit" id="ir" class="forte"><svg class="raio" viewBox="0 0 16 24" aria-hidden="true"><path d="M10 0 1 13.5h6L5 24l10-14.5H9L12 0z"/></svg>Desenhar</button>
+      </form>
+      <div class="opcoes">
+        <label><input type="checkbox" id="semTestes" checked> Ignorar testes</label>
+        <span class="exemplos">Experimente
+          <button type="button" class="ex" data-r="pallets/flask">pallets/flask</button>
+          <button type="button" class="ex" data-r="psf/requests">psf/requests</button>
+          <button type="button" class="ex" data-r="Netero-mac/grao">Netero-mac/grao</button>
+        </span>
       </div>
-      <label class="lembrar"><input type="checkbox" id="lembrarToken"> Lembrar neste navegador</label>
-      <p>Crie um token <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained</a> só de leitura: em <b>Repository access</b>, escolha os repositórios, e em <b>Permissions</b>, dê <b>Contents: Read-only</b>. O token fica só neste navegador e vai apenas para api.github.com. Com ele, o limite sobe de 60 para 5.000 consultas por hora.</p>
-    </div>
-  </details>
-  <p class="status" id="status" role="status" aria-live="polite"></p>
-  <div class="barra" id="barra" hidden><i id="barraFill"></i></div>
-</header>
-
-<main>
-  <div class="fig" id="fig"><canvas id="cv" role="img" aria-label="Grafo de dependências do projeto"></canvas></div>
-  <div class="fio-neon" aria-hidden="true"></div>
-  <section class="painel">
-    <h2 class="titulo" id="titulo"></h2>
-    <p class="meta"><span id="meta"></span> <a id="origem" href="#" target="_blank" rel="noopener" hidden>ver no GitHub ↗</a></p>
-    <form id="formBusca" autocomplete="off">
-      <input id="busca" list="lista" placeholder="Buscar arquivo…" aria-label="Buscar arquivo no grafo">
-      <datalist id="lista"></datalist>
-      <button type="button" id="semente">Nova semente</button>
-      <button type="button" id="limpar" hidden>Limpar seleção</button>
-    </form>
-    <div class="acoes" id="acoes">
-      <div class="cores" role="group" aria-label="Cor do desenho">
-        <button type="button" class="cor" data-cor="neon" aria-pressed="true"><i></i>Neon</button>
-        <button type="button" class="cor" data-cor="ouro" aria-pressed="false"><i></i>Ouro</button>
-        <button type="button" class="cor" data-cor="gelo" aria-pressed="false"><i></i>Gelo</button>
-        <button type="button" class="cor" data-cor="brasa" aria-pressed="false"><i></i>Brasa</button>
-      </div>
-      <details class="baixar">
-        <summary>Baixar imagem</summary>
-        <div class="menu">
-          <button type="button" data-exp="tela">Como está na tela</button>
-          <button type="button" data-exp="parede">Papel de parede · 1080×2340</button>
-          <button type="button" data-exp="post">Post · 1080×1350</button>
-          <button type="button" data-exp="social">Prévia do GitHub · 1280×640</button>
+      <details class="caixa-token" id="caixaToken">
+        <summary>Repositório privado? Use um token</summary>
+        <div class="token-corpo">
+          <label for="token">Token do GitHub</label>
+          <div class="linha-token">
+            <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+            <button type="button" id="esquecerToken">Esquecer</button>
+          </div>
+          <label class="lembrar"><input type="checkbox" id="lembrarToken"> Lembrar neste navegador</label>
+          <p>Crie um token <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained</a> só de leitura: em <b>Repository access</b>, escolha os repositórios, e em <b>Permissions</b>, dê <b>Contents: Read-only</b>. O token fica só neste navegador e vai apenas para api.github.com. Com ele, o limite sobe de 60 para 5.000 consultas por hora.</p>
         </div>
       </details>
-      <p class="aviso-img" id="avisoImagem" role="status" aria-live="polite"></p>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+      <div class="barra" id="barra" hidden><i id="barraFill"></i></div>
+    </header>
+    <p class="leg">Cada fio é um import entre dois arquivos: quem importa fica acima, o que é importado fica abaixo. O raio branco é a maior cadeia de dependências. Fios <span class="nome-cor-ciclo">vermelhos</span> são imports circulares.<span id="legRegras" hidden> Fios tracejados quebram as regras de arquitetura.</span><span id="legDif" hidden> Na comparação, fios <span class="nome-novo">verdes</span> são imports novos e fios pontilhados cinza, imports removidos.</span></p>
+    <section class="obra" aria-labelledby="titulo">
+      <h2 class="titulo" id="titulo"></h2>
+      <p class="meta"><span id="meta"></span> <a id="origem" href="#" target="_blank" rel="noopener" hidden>Abrir no GitHub ↗</a></p>
+    </section>
+  </div>
+
+  <div class="fig" id="fig"><canvas id="cv" role="img" aria-label="Grafo de dependências do projeto"></canvas></div>
+
+  <div class="lado lado-dir">
+    <div class="cores" role="group" aria-label="Cor do desenho">
+      <button type="button" class="cor" data-cor="neon" aria-pressed="true" aria-label="Neon"><i></i><span>Neon</span></button>
+      <button type="button" class="cor" data-cor="ouro" aria-pressed="false" aria-label="Ouro"><i></i><span>Ouro</span></button>
+      <button type="button" class="cor" data-cor="gelo" aria-pressed="false" aria-label="Gelo"><i></i><span>Gelo</span></button>
+      <button type="button" class="cor" data-cor="brasa" aria-pressed="false" aria-label="Brasa"><i></i><span>Brasa</span></button>
     </div>
     <div class="ficha" id="ficha" hidden>
       <h3 id="fNome"></h3>
@@ -88,21 +76,47 @@
       <h4 id="fAfetaTit">Se mudar, pode afetar</h4><div class="chips" id="fAfeta"></div>
       <h4 id="fLerTit">Para entender, leia antes</h4><div class="chips" id="fLer"></div>
     </div>
-    <p class="leg">Cada fio é um import entre dois arquivos do projeto: quem importa fica acima, o que é importado fica abaixo. O raio branco é a maior cadeia de dependências. Fios <span class="nome-cor-ciclo">vermelhos</span> são imports circulares.<span id="legRegras" hidden> Fios tracejados quebram as regras de arquitetura.</span><span id="legDif" hidden> Na comparação, fios <span class="nome-novo">verdes</span> são imports novos e fios pontilhados cinza, imports removidos.</span></p>
-    <p class="cadeia" id="cadeia"></p>
-    <section class="mudancas" id="mudancas" aria-labelledby="mudancasTitulo" hidden>
+    <p class="dica">Toque num nome ou perto de um fio para ver a ficha do arquivo: o que ele importa, quem o usa e o que pode quebrar se ele mudar.</p>
+    <div class="ferramentas">
+      <form id="formBusca" class="form-busca" autocomplete="off">
+        <input id="busca" list="lista" placeholder="Buscar arquivo" aria-label="Buscar arquivo no grafo">
+        <datalist id="lista"></datalist>
+        <button type="button" id="limpar" hidden>Limpar seleção</button>
+        <button type="button" id="semente">Nova semente</button>
+      </form>
+      <div class="acoes" id="acoes">
+        <details class="baixar">
+          <summary>Baixar imagem</summary>
+          <div class="menu">
+            <button type="button" data-exp="tela">Como está na tela</button>
+            <button type="button" data-exp="parede">Papel de parede, 1080×2340</button>
+            <button type="button" data-exp="post">Post, 1080×1350</button>
+            <button type="button" data-exp="social">Prévia do GitHub, 1280×640</button>
+          </div>
+        </details>
+        <p class="aviso-img" id="avisoImagem" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- a vitrine: cada leitura do projeto é uma peça; deslize para os lados -->
+<section class="vitrine" id="vitrine" aria-label="Leituras do projeto">
+  <nav class="abas" id="abas" aria-label="Leituras"></nav>
+  <div class="trilho" id="trilho" tabindex="0" aria-label="Leituras do projeto, deslize para os lados">
+    <section class="peca mudancas" id="mudancas" data-aba="O que mudou" aria-labelledby="mudancasTitulo" hidden>
       <h3 id="mudancasTitulo">O que mudou</h3>
       <p id="mudancasResumo"></p>
       <ul id="mudancasLista"></ul>
       <button type="button" id="btnMudancas" aria-pressed="false" hidden>Destacar mudanças</button>
     </section>
-    <section class="ciclos" id="ciclos" aria-labelledby="ciclosTitulo">
+    <section class="peca ciclos" id="ciclos" data-aba="Ciclos" aria-labelledby="ciclosTitulo">
       <h3 id="ciclosTitulo">Imports circulares</h3>
       <p id="ciclosResumo"></p>
       <ol id="ciclosLista"></ol>
       <button type="button" id="btnCiclos" aria-pressed="false" hidden>Destacar ciclos</button>
     </section>
-    <section class="regras-arq" id="regrasArq" aria-labelledby="regrasTitulo" hidden>
+    <section class="peca regras-arq" id="regrasArq" data-aba="Regras" aria-labelledby="regrasTitulo" hidden>
       <h3 id="regrasTitulo">Regras de arquitetura</h3>
       <p id="regrasResumo"></p>
       <p class="regras-camadas" id="regrasCamadas"></p>
@@ -110,9 +124,10 @@
       <p class="regras-erros" id="regrasErros" hidden></p>
       <button type="button" id="btnRegras" aria-pressed="false" hidden>Destacar violações</button>
     </section>
-    <section class="raiox" id="raiox" aria-labelledby="raioxTitulo">
+    <section class="peca raiox" id="raiox" data-aba="Raio-X" aria-labelledby="raioxTitulo">
       <h3 id="raioxTitulo">Raio-X</h3>
       <p id="rxResumo"></p>
+      <p class="cadeia" id="cadeia"></p>
       <div class="rx-cols">
         <div><h4>Mais críticos</h4><p class="rx-sub">quantos arquivos dependem dele, direta ou indiretamente</p><div id="rxCriticos"></div></div>
         <div><h4>Mais dependentes</h4><p class="rx-sub">quantos arquivos ele puxa, direta ou indiretamente</p><div id="rxPesados"></div></div>
@@ -122,7 +137,7 @@
         <div class="chips" id="rxMortosLista"></div><p class="rx-fora" id="rxMortosFora" hidden></p></details>
       <details class="rx-soltos" id="rxSoltos" hidden><summary></summary><p></p></details>
     </section>
-    <section class="roteiro" id="roteiro" aria-labelledby="roteiroTitulo">
+    <section class="peca roteiro" id="roteiro" data-aba="Roteiro" aria-labelledby="roteiroTitulo">
       <h3 id="roteiroTitulo">Roteiro de leitura</h3>
       <p id="roteiroResumo"></p>
       <div id="roteiroLista"></div>
@@ -132,9 +147,11 @@
       </div>
       <p class="aviso-img" id="roteiroAviso" role="status" aria-live="polite"></p>
     </section>
-    <p class="nota">Toque num rótulo ou perto de um fio para acender o que aquele arquivo puxa. Lê Python, JavaScript/TypeScript, PHP, Kotlin, Java, Dart, Go, C/C++, C# e Rust. Sem login, o GitHub libera 60 consultas por hora e cada repositório gasta 2. Código no <a href="https://github.com/Netero-mac/Grafo-neon" target="_blank" rel="noopener">GitHub</a>.</p>
-  </section>
-</main>
+  </div>
+</section>
+<footer class="rodape">
+  <p>Toque num rótulo ou perto de um fio para acender o que aquele arquivo puxa. Lê Python, JavaScript/TypeScript, PHP, Kotlin, Java, Dart, Go, C/C++, C# e Rust. Sem login, o GitHub libera 60 consultas por hora e cada repositório gasta 2. Código no <a href="https://github.com/Netero-mac/Grafo-neon" target="_blank" rel="noopener">GitHub</a>.</p>
+</footer>
 <script src="analisador.js"></script>
 <script src="grafo_neon/grafo.js"></script>
 <script src="grafo_neon/render.js"></script>

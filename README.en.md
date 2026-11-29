@@ -42,9 +42,15 @@ As on GitHub, the comparison starts from the common ancestor of both branches: w
 
 **Private repository:** open **Repositório privado? Use um token** (private repository? use a token) and paste a read-only *fine-grained* token. To create one, go to [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens/new), pick the repositories and grant **Contents: Read-only**. The token stays in your browser only (for the session, or saved if you check **Lembrar**, remember) and is sent only to `api.github.com`. It also raises the limit to 5,000 requests per hour.
 
+### How the page is laid out
+
+On a computer, the drawing sits in the middle of the screen and the controls sit in the corners: the link at the top left, the palette at the top right, the project name at the bottom left, and search and image download at the bottom right. The selected file's card shows up to the right of the drawing. On a phone, everything is in a single column.
+
+Below the drawing are the project readings (**O que mudou**, **Ciclos**, **Regras**, **Raio-X** and **Roteiro**), side by side: swipe sideways, drag with the mouse or tap the tabs. Each tab shows that reading's count, and the title lights up when the reading comes into view.
+
 ### Colors and images
 
-Below the drawing you can pick a palette (**Neon**, **Ouro** = gold, **Gelo** = ice, **Brasa** = ember) and download a PNG with **Baixar imagem**:
+You can pick a palette (**Neon**, **Ouro** = gold, **Gelo** = ice, **Brasa** = ember) and download a PNG with **Baixar imagem**:
 
 | Format | Size |
 |---|---|
